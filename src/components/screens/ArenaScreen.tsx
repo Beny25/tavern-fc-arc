@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { CoachCard } from '@/components/cards/CoachCard'
 import { PlayerCard } from '@/components/cards/PlayerCard'
 import { CommentaryFeed, Scoreboard } from '@/components/arena/MatchHud'
+import { GhostArena } from '@/components/GhostArena'
 import { PitchView } from '@/components/arena/PitchView'
 import { EmptyState, SectionTitle } from '@/components/ui/bits'
 import { MATCHUP_EDGES } from '@/game/balance'
@@ -69,14 +70,20 @@ export function ArenaScreen() {
 
   if (!roster.claimed) {
     return (
-      <EmptyState icon={<Package size={34} />} title="The arena needs a squad" body="Claim your starter pack to get players and coaches, then build a team."
+      <div>
+        <GhostArena />
+        <EmptyState icon={<Package size={34} />} title="The arena needs a squad" body="Claim your starter pack to get players and coaches, then build a team."
         action={<button type="button" className="btn-gold min-h-[48px] rounded-lg px-6" onClick={() => navigate('starter')}>OPEN STARTER PACK</button>} />
+      </div>
     )
   }
   if (!complete || !team) {
     return (
-      <EmptyState icon={<Users size={34} />} title="Your team is not ready" body="Pick 5 players (1 GK, 1 DF, 2 MF, 1 FW), 1 coach and a formation in the Team Builder before kick-off."
+      <div>
+        <GhostArena />
+        <EmptyState icon={<Users size={34} />} title="Your team is not ready" body="Pick 5 players (1 GK, 1 DF, 2 MF, 1 FW), 1 coach and a formation in the Team Builder before kick-off."
         action={<button type="button" className="btn-gold min-h-[48px] rounded-lg px-6" onClick={() => navigate('team')}>OPEN TEAM BUILDER</button>} />
+      </div>
     )
   }
 
@@ -92,7 +99,8 @@ export function ArenaScreen() {
   if (!match) {
     return (
       <div>
-        <SectionTitle sub="A bot opponent is waiting. Once the match starts it plays out on its own, in about 45 seconds.">Battle Arena</SectionTitle>
+        <GhostArena />
+        <SectionTitle sub="Offchain practice: a bot opponent is waiting. Once the match starts it plays out on its own, in about 45 seconds. XP from practice is saved in this browser only.">Practice vs Bot</SectionTitle>
         <div className="grid gap-4 lg:grid-cols-2">
           <TeamPreview team={team} side="home" templateOf={templateOf} />
           <TeamPreview team={bot} side="away" templateOf={templateOf} />

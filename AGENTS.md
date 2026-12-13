@@ -6,7 +6,7 @@ Project memory for future agents and humans.
 
 ## What This App Does
 
-5v5 auto-battle (1 GK, 1 DF, 2 MF, 1 FW + coach) football card game with a medieval tavern look. Cards (14 players, 6 coaches): free starter/daily are SOULBOUND, premium Player/GK/Coach packs are tradable NFTs; unique team name/logo onchain; premium-only 0%-fee marketplace on Arc Testnet; starter pack (6 Common players + 2 Common coaches) once per wallet, plus a free daily commit-reveal pack (odds 60/28/10/2, day-7 streak Rare coach). XP, levels, formations, coach tactics and the match simulation are offchain (browser localStorage). A labeled demo mode exists for users without a wallet.
+5v5 auto-battle (1 GK, 1 DF, 2 MF, 1 FW + coach) football card game with a medieval tavern look. Cards (14 players, 6 coaches): free starter/daily are SOULBOUND, premium Player/GK/Coach packs are tradable NFTs; unique team name/logo onchain; premium-only 0%-fee marketplace on Arc Testnet; starter pack (6 Common players + 2 Common coaches) once per wallet, plus a free daily commit-reveal pack (odds 60/28/10/2, day-7 streak Rare coach). XP, levels, team selection and coach tactics are offchain (browser localStorage) until saved as a ghost snapshot. v4 adds async PvC ghost-team battles: onchain frozen snapshot (legal GK/DEF/MID/MID/FWD + coach), opponent enumeration from contract state, commit-reveal seed (secret + future blockhash), snapshots locked at battle start, and revealBattle recomputes the deterministic 10-round score onchain from base template stats — fake claimed scores revert. Playback is a TS replay mirror (`src/game/battle.ts`, vector-locked to the contract in tests). Abandoned battles forfeit after the reveal window; one pending per challenger; no stakes/rewards; XP never counts. A labeled demo mode exists for users without a wallet.
 
 ## Tech Stack
 
@@ -17,12 +17,16 @@ Project memory for future agents and humans.
 
 ## Deployed contracts (Arc Testnet)
 
-- Current v3 contract:
-  `0xe9F11287E72584fEb9Ff6fFD399c4Cb7472d606D` (public fallback in
+- Current v4 contract:
+  `0xB78577f18037DA495eD793881C097fDad4438104` (public fallback in
   `src/lib/contract.ts`; `VITE_TAVERN_CARDS_ADDRESS` can override). Deploy tx
-  `0x78a088890c85f2beeddd8707868eee2626f4c26fda93bfd77d7873983433a81c`.
-  The old Arc Studio prototype contract has no daily pack and transferable
-  cards — do not point the UI at it.
+  `0x4af6f402a343c6c997117438db9be5bf21ae98d49c75db12ea49ed6bd3c2d326`. Fresh contract — v3 state does not carry over.
+  House ghosts seeded at deploy: deployer "Tavern Ghosts" + throwaway
+  "Practice Ghosts" (0x20A0f7887D39f62deBc20f269A1CE65A618E2495). The v3 contract
+  (`0xe9F11287E72584fEb9Ff6fFD399c4Cb7472d606D`) and the old Arc Studio
+  prototype must not be pointed at by the UI.
+- Contract size: v4 needs `via_ir = true` in foundry.toml (28,085 bytes
+  without it, over the 24,576 EIP-170 limit; ~23.7 KB with it).
 
 ## Key Files
 
@@ -30,7 +34,7 @@ Project memory for future agents and humans.
 - `src/game/engine/simulate.ts`: pure seeded match simulation. `src/game/progression.ts`, `rewards.ts`: levels and XP.
 - `src/state/GameContext.tsx`: app state (mode, roster, progress, navigation). `src/state/storage.ts`: localStorage.
 - `src/hooks/useRoster.ts`, `useStarterClaim.ts`: onchain reads and the claim transaction.
-- `src/lib/contract.ts`: ABI subset and addresses.
+- `src/lib/contract.ts`: ABI subset and addresses. `src/game/battle.ts`: battle score mirror. `src/components/GhostArena.tsx`: ghost save/opponents/playback/record UI. `scripts/deploy-v4.ts`: deploy+seed+live battle check.
 - `tests/game.test.ts` (`bun run test:game`), `scripts/balance-sim.ts` (`bun run balance`).
 
 ## Rules for this project

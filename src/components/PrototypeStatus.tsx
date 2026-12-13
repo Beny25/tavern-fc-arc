@@ -1,5 +1,5 @@
 import { Check, ExternalLink, HardDrive } from 'lucide-react'
-import { CARDS_ADDRESS, CHAIN_NAME, addressUrl, txUrl } from '@/lib/contract'
+import { CARDS_ADDRESS, CARDS_DEPLOY_TX, CHAIN_NAME, addressUrl, txUrl } from '@/lib/contract'
 
 const ONCHAIN = [
   'Player Card and Coach Card ownership',
@@ -9,16 +9,18 @@ const ONCHAIN = [
   'Unique team name + logo, premium Player/GK/Coach NFT packs',
   'Premium-only marketplace, 0% tavern fee',
   'Card rarity, fixed at mint',
+  'Ghost-team snapshots + async battle results (contract recomputes the score; fake results revert)',
 ]
 const OFFCHAIN = [
   'XP and leveling (saved in this browser)',
-  'Team, formation and coach tactics',
-  'Bot opponent and auto-battle simulation',
+  'Team selection, formation and coach tactics (until saved as a ghost snapshot)',
+  'Bot practice opponent and its auto-battle simulation',
+  'Battle round playback (deterministic replay from the onchain seed)',
   'Commentary, stats and match record',
 ]
 
 export function PrototypeStatus({ mode }: { mode: 'wallet' | 'demo' }) {
-  const deployTx = import.meta.env.VITE_TAVERN_CARDS_DEPLOY_TX
+  const deployTx = CARDS_DEPLOY_TX
   return (
     <section className="panel p-5 sm:p-6" aria-labelledby="proto-status">
       <h2 id="proto-status" className="font-display text-lg font-extrabold tracking-wide text-cream">Prototype status</h2>
@@ -56,7 +58,7 @@ export function PrototypeStatus({ mode }: { mode: 'wallet' | 'demo' }) {
           </a>
         )}
       </div>
-      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound; only Premium NFT cards can be traded. Future work: onchain XP anchoring and PvP.</p>
+      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound; only Premium NFT cards can be traded. Ghost battles are async PvC against frozen snapshots, not live PvP. Future work: onchain XP anchoring.</p>
     </section>
   )
 }

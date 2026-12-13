@@ -9,7 +9,8 @@ import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 /// @title Tavern FC Cards
 /// @notice Arc Testnet prototype. Every card is soulbound (non-transferable):
 /// free cards can never be sold or moved to another wallet, which removes the
-/// resale value of multi-wallet farming. XP, levels, and battles are offchain.
+/// resale value of multi-wallet farming. Premium cards are tradable. XP and
+/// levels are offchain; async ghost-team battles are onchain (see v4 section).
 /// @dev Daily pack is commit-reveal: the player commits a hash of a secret,
 /// then reveals it. Rarity entropy mixes the secret with the hash of the block
 /// AFTER the commit block, which nobody knows at commit time, so the secret
@@ -29,6 +30,48 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     struct Team { string name; uint8 logoId; bool exists; }
     struct PremiumPack { bytes32 commitment; uint8 packType; uint256 commitBlock; uint256 nonce; }
     struct Listing { address seller; uint256 price; bool active; }
+
+    /// @notice Async PvC "ghost team": a frozen snapshot of one wallet's legal
+    /// five (slots GK, DEF, MID, MID, FWD) plus coach. Ownership and positions
+    /// are validated at save time; the snapshot templates are what battles use,
+    /// so later transfers/re-saves never rewrite a locked battle.
+    struct GhostTeam {
+        address owner;
+        uint256[5] playerTokenIds;
+        uint256 coachTokenId;
+        uint8[5] playerTemplates;
+        uint8 coachTemplate;
+        uint8 formation; // 0 = Balanced Five, 1 = Front Foot (attack)
+        bytes32 snapshotHash;
+        uint256 version;
+        uint256 updatedBlock;
+        bool exists;
+    }
+
+    /// @notice One async battle. Both snapshots are copied in at start.
+    /// state: 0 pending, 1 revealed, 2 forfeited. winner: 0 draw, 1 challenger, 2 defender.
+    struct Battle {
+        address challenger;
+        address defender;
+        bytes32 commitment;
+        uint256 commitBlock;
+        uint256 nonce;
+        uint8[5] challengerTemplates;
+        uint8 challengerCoach;
+        uint8 challengerFormation;
+        bytes32 challengerHash;
+        uint8[5] defenderTemplates;
+        uint8 defenderCoach;
+        uint8 defenderFormation;
+        bytes32 defenderHash;
+        uint8 state;
+        bytes32 seed;
+        uint8 challengerGoals;
+        uint8 defenderGoals;
+        uint8 winner;
+    }
+
+    struct BattleRecord { uint256 wins; uint256 losses; uint256 draws; }
 
     uint8 public constant KIND_PLAYER = 0;
     uint8 public constant KIND_COACH = 1;
@@ -76,6 +119,16 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     uint256[] private _listingTokenIds;
     uint256 public packRevenue;
 
+    uint8 public constant BATTLE_ROUNDS = 10;
+    uint8 public constant FORMATION_BALANCED = 0;
+    uint8 public constant FORMATION_ATTACK = 1;
+    mapping(address player => GhostTeam ghost) private _ghostTeams;
+    address[] private _ghostOwners;
+    Battle[] private _battles;
+    mapping(address player => uint256 battleIdPlusOne) private _pendingBattle;
+    mapping(address player => uint256 nonce) public battleNonce;
+    mapping(address player => BattleRecord record) private _battleRecords;
+
     error StarterPackAlreadyClaimed();
     error Soulbound();
     error StarterPackRequired();
@@ -91,6 +144,11 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     error InvalidPackType(); error WrongPackPrice(); error PremiumPackPending(); error NoPendingPremiumPack();
     error NotPremium(); error NotTokenOwner(); error InvalidPrice(); error ListingNotActive(); error WrongPrice();
     error NothingToWithdraw(); error TransferFailed(); error OnlyTreasury();
+    error InvalidFormation(); error DuplicateToken(); error WrongPosition(uint8 slot);
+    error NotPlayerCard(); error NotCoachCard(); error NoGhostTeam();
+    error CannotBattleSelf(); error BattlePending(); error NoBattle();
+    error BattleNotPending(); error NotChallenger(); error BattleNotExpired();
+    error ResultMismatch(uint8 challengerGoals, uint8 defenderGoals);
 
     event StarterPackClaimed(address indexed player, uint256 firstTokenId, uint256 count);
     event DailyPackCommitted(address indexed player, uint256 day, uint256 commitBlock);
@@ -103,6 +161,15 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     event PremiumListed(uint256 indexed tokenId, address indexed seller, uint256 price);
     event PremiumSold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price);
     event PremiumListingCancelled(uint256 indexed tokenId, address indexed seller);
+    event GhostTeamSaved(address indexed owner, bytes32 snapshotHash, uint8 formation, uint256 version);
+    event BattleStarted(
+        uint256 indexed battleId, address indexed challenger, address indexed defender,
+        uint256 commitBlock, bytes32 challengerHash, bytes32 defenderHash
+    );
+    event BattleRevealed(
+        uint256 indexed battleId, bytes32 seed, uint8 challengerGoals, uint8 defenderGoals, uint8 winner
+    );
+    event BattleForfeited(uint256 indexed battleId, address indexed challenger, address indexed defender);
     event CardMinted(
         address indexed to,
         uint256 indexed tokenId,
@@ -261,6 +328,385 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         for(uint256 i=0;i<_listingTokenIds.length;i++) if(listings[_listingTokenIds[i]].active) n++;
         tokenIds=new uint256[](n); sellers=new address[](n); prices=new uint256[](n); uint256 j=0;
         for(uint256 i=0;i<_listingTokenIds.length;i++){uint256 id=_listingTokenIds[i]; Listing memory l=listings[id]; if(l.active){tokenIds[j]=id;sellers[j]=l.seller;prices[j]=l.price;j++;}}
+    }
+
+    // ------------------------------------------------------------------
+    // Async PvC ghost-team battles (v4)
+    //
+    // A player saves a ghost snapshot of a legal five + coach. Anyone with a
+    // saved ghost can challenge another saved ghost while its owner is
+    // offline. The challenger commits a secret hash at start; the battle seed
+    // mixes that secret with the hash of the block AFTER the commit block, so
+    // the outcome cannot be ground offline before committing. Both snapshots
+    // are copied into the battle at start and cannot change afterwards.
+    //
+    // Anti-cheat: the final score is a deterministic function of the seed and
+    // the locked snapshot template stats (base stats only; offchain XP/levels
+    // never count). revealBattle recomputes that score onchain and reverts if
+    // the claimed score differs, so a fake result cannot be recorded. The
+    // round-by-round playback is offchain but replayable by anyone from the
+    // revealed seed + locked snapshots. Abandoning a battle is not a free
+    // re-roll: after the reveal window it can be expired as a forfeit loss,
+    // and only one battle may be pending per challenger. No stakes/rewards.
+    // ------------------------------------------------------------------
+
+    /// @notice Position code of a player template: 0 GK, 1 DEF, 2 MID, 3 FWD.
+    /// Mirrors src/game/data/players.ts (templates 0-13).
+    function playerPosition(uint8 templateId) public pure returns (uint8) {
+        if (templateId >= 14) revert InvalidPlayerTemplate(templateId);
+        // 0,1 FWD; 2,3 MID; 4 DEF; 5 GK; 6 FWD; 7 MID; 8 GK; 9 FWD; 10 MID; 11,12 GK; 13 FWD
+        bytes memory table = hex"0303020201000302000302000003";
+        return uint8(table[templateId]);
+    }
+
+    /// @notice Base attributes (spd, sho, pas, def, phy) of a player template.
+    /// Mirrors `base` in src/game/data/players.ts; battle scoring uses these
+    /// constants only, never offchain XP/level growth.
+    function playerBaseStats(uint8 templateId)
+        public
+        pure
+        returns (uint8 spd, uint8 sho, uint8 pas, uint8 def, uint8 phy)
+    {
+        if (templateId >= 14) revert InvalidPlayerTemplate(templateId);
+        bytes memory table =
+            hex"443e301c2d4a37321926322d40343e362a442e30281e2e42401e1a323e464e483a1e303e374e32342c22344c4a4c543c203a483e5438363c3a465c583422425448585a4c2a40";
+        uint256 o = uint256(templateId) * 5;
+        return (uint8(table[o]), uint8(table[o + 1]), uint8(table[o + 2]), uint8(table[o + 3]), uint8(table[o + 4]));
+    }
+
+    /// @notice Coach battle info: style (0 Counter, 1 Wall, 2 Possession,
+    /// 3 Press) and a flat power rating by template. Mirrors coaches.ts order.
+    function coachBattleInfo(uint8 templateId) public pure returns (uint8 style, uint8 power) {
+        if (templateId >= 6) revert InvalidCoachTemplate(templateId);
+        bytes memory styles = hex"000102030203";
+        bytes memory powers = hex"34343e3e4854"; // 52,52,62,62,72,84
+        return (uint8(styles[templateId]), uint8(powers[templateId]));
+    }
+
+    /// @notice Save (or replace) your ghost team. Slots must be exactly
+    /// [GK, DEF, MID, MID, FWD], all owned by you, no duplicates.
+    function saveGhostTeam(uint256[5] calldata playerTokenIds, uint256 coachTokenId, uint8 formation) external {
+        if (formation > FORMATION_ATTACK) revert InvalidFormation();
+        uint8[5] memory templates;
+        for (uint256 i = 0; i < 5; ++i) {
+            uint256 tokenId = playerTokenIds[i];
+            if (tokenId == coachTokenId) revert DuplicateToken();
+            for (uint256 j = 0; j < i; ++j) {
+                if (playerTokenIds[j] == tokenId) revert DuplicateToken();
+            }
+            if (ownerOf(tokenId) != msg.sender) revert NotTokenOwner();
+            Card memory card = _cards[tokenId];
+            if (card.kind != KIND_PLAYER) revert NotPlayerCard();
+            // Slot order GK, DEF, MID, MID, FWD == position codes 0,1,2,2,3.
+            uint8 want = i < 2 ? uint8(i) : (i < 4 ? 2 : 3);
+            if (playerPosition(card.templateId) != want) revert WrongPosition(uint8(i));
+            templates[i] = card.templateId;
+        }
+        if (ownerOf(coachTokenId) != msg.sender) revert NotTokenOwner();
+        Card memory coach = _cards[coachTokenId];
+        if (coach.kind != KIND_COACH) revert NotCoachCard();
+
+        GhostTeam storage ghost = _ghostTeams[msg.sender];
+        if (!ghost.exists) _ghostOwners.push(msg.sender);
+        uint256 version = ghost.version + 1;
+        bytes32 snapshotHash = keccak256(
+            abi.encode(msg.sender, playerTokenIds, coachTokenId, templates, coach.templateId, formation, version)
+        );
+        ghost.owner = msg.sender;
+        ghost.playerTokenIds = playerTokenIds;
+        ghost.coachTokenId = coachTokenId;
+        ghost.playerTemplates = templates;
+        ghost.coachTemplate = coach.templateId;
+        ghost.formation = formation;
+        ghost.snapshotHash = snapshotHash;
+        ghost.version = version;
+        ghost.updatedBlock = block.number;
+        ghost.exists = true;
+        emit GhostTeamSaved(msg.sender, snapshotHash, formation, version);
+    }
+
+    function ghostTeamOf(address player) external view returns (GhostTeam memory) {
+        return _ghostTeams[player];
+    }
+
+    function ghostCount() external view returns (uint256) {
+        return _ghostOwners.length;
+    }
+
+    /// @notice Page of ghost owners for the opponent list (state enumeration,
+    /// no indexer needed). Limit is capped by the caller/UI.
+    function ghostOwners(uint256 offset, uint256 limit) external view returns (address[] memory owners) {
+        uint256 total = _ghostOwners.length;
+        if (offset >= total) return new address[](0);
+        uint256 n = total - offset;
+        if (n > limit) n = limit;
+        owners = new address[](n);
+        for (uint256 i = 0; i < n; ++i) owners[i] = _ghostOwners[offset + i];
+    }
+
+    function ghostTeams(uint256 offset, uint256 limit) external view returns (GhostTeam[] memory teams) {
+        uint256 total = _ghostOwners.length;
+        if (offset >= total) return new GhostTeam[](0);
+        uint256 n = total - offset;
+        if (n > limit) n = limit;
+        teams = new GhostTeam[](n);
+        for (uint256 i = 0; i < n; ++i) teams[i] = _ghostTeams[_ghostOwners[offset + i]];
+    }
+
+    /// @notice Commitment the frontend must submit to start a battle:
+    /// keccak256(abi.encode(challenger, secret, defender, nonce)).
+    function battleCommitment(address challenger, bytes32 secret, address defender, uint256 nonce)
+        public
+        pure
+        returns (bytes32)
+    {
+        return keccak256(abi.encode(challenger, secret, defender, nonce));
+    }
+
+    /// @notice Start a battle against a saved ghost team, locking both
+    /// snapshots and your secret commitment. One pending battle per
+    /// challenger; an expired pending battle is forfeited first.
+    function startBattle(address defender, bytes32 commitment) external returns (uint256 battleId) {
+        if (defender == msg.sender) revert CannotBattleSelf();
+        if (commitment == bytes32(0)) revert EmptyCommitment();
+        GhostTeam memory mine = _ghostTeams[msg.sender];
+        GhostTeam memory theirs = _ghostTeams[defender];
+        if (!mine.exists || !theirs.exists) revert NoGhostTeam();
+        uint256 pendingPlusOne = _pendingBattle[msg.sender];
+        if (pendingPlusOne != 0) {
+            Battle storage pending = _battles[pendingPlusOne - 1];
+            if (pending.state == 0) {
+                if (block.number <= pending.commitBlock + REVEAL_WINDOW_BLOCKS) revert BattlePending();
+                _forfeit(pendingPlusOne - 1);
+            }
+        }
+        uint256 nonce = battleNonce[msg.sender]++;
+        battleId = _battles.length;
+        _battles.push(
+            Battle({
+                challenger: msg.sender,
+                defender: defender,
+                commitment: commitment,
+                commitBlock: block.number,
+                nonce: nonce,
+                challengerTemplates: mine.playerTemplates,
+                challengerCoach: mine.coachTemplate,
+                challengerFormation: mine.formation,
+                challengerHash: mine.snapshotHash,
+                defenderTemplates: theirs.playerTemplates,
+                defenderCoach: theirs.coachTemplate,
+                defenderFormation: theirs.formation,
+                defenderHash: theirs.snapshotHash,
+                state: 0,
+                seed: bytes32(0),
+                challengerGoals: 0,
+                defenderGoals: 0,
+                winner: 0
+            })
+        );
+        _pendingBattle[msg.sender] = battleId + 1;
+        emit BattleStarted(battleId, msg.sender, defender, block.number, mine.snapshotHash, theirs.snapshotHash);
+    }
+
+    /// @notice Reveal your secret and record the result. The contract derives
+    /// the seed (secret + hash of the block after commit + locked snapshot
+    /// hashes) and recomputes the score from locked template stats; a claimed
+    /// score that does not match reverts with ResultMismatch.
+    function revealBattle(
+        uint256 battleId,
+        bytes32 secret,
+        uint8 claimedChallengerGoals,
+        uint8 claimedDefenderGoals
+    ) external returns (uint8 challengerGoals, uint8 defenderGoals, uint8 winner) {
+        if (battleId >= _battles.length) revert NoBattle();
+        Battle storage battle = _battles[battleId];
+        if (battle.state != 0) revert BattleNotPending();
+        if (msg.sender != battle.challenger) revert NotChallenger();
+        if (block.number <= battle.commitBlock + 1) revert RevealTooEarly();
+        if (block.number > battle.commitBlock + REVEAL_WINDOW_BLOCKS) revert RevealWindowExpired();
+        if (battleCommitment(msg.sender, secret, battle.defender, battle.nonce) != battle.commitment) {
+            revert BadSecret();
+        }
+        bytes32 seed = keccak256(
+            abi.encode(secret, blockhash(battle.commitBlock + 1), battleId, battle.challengerHash, battle.defenderHash)
+        );
+        (challengerGoals, defenderGoals) = computeBattleScore(
+            seed,
+            battle.challengerTemplates,
+            battle.challengerCoach,
+            battle.challengerFormation,
+            battle.defenderTemplates,
+            battle.defenderCoach,
+            battle.defenderFormation
+        );
+        if (claimedChallengerGoals != challengerGoals || claimedDefenderGoals != defenderGoals) {
+            revert ResultMismatch(challengerGoals, defenderGoals);
+        }
+        winner = challengerGoals > defenderGoals ? 1 : (defenderGoals > challengerGoals ? 2 : 0);
+        battle.state = 1;
+        battle.seed = seed;
+        battle.challengerGoals = challengerGoals;
+        battle.defenderGoals = defenderGoals;
+        battle.winner = winner;
+        if (_pendingBattle[msg.sender] == battleId + 1) delete _pendingBattle[msg.sender];
+        _recordResult(battle.challenger, battle.defender, winner);
+        emit BattleRevealed(battleId, seed, challengerGoals, defenderGoals, winner);
+    }
+
+    /// @notice Expire an unrevealed battle after its window: challenger
+    /// forfeits (loss), defender is credited the win. Anyone may call.
+    function expireBattle(uint256 battleId) external {
+        if (battleId >= _battles.length) revert NoBattle();
+        Battle storage battle = _battles[battleId];
+        if (battle.state != 0) revert BattleNotPending();
+        if (block.number <= battle.commitBlock + REVEAL_WINDOW_BLOCKS) revert BattleNotExpired();
+        _forfeit(battleId);
+    }
+
+    function battleOf(uint256 battleId) external view returns (Battle memory) {
+        if (battleId >= _battles.length) revert NoBattle();
+        return _battles[battleId];
+    }
+
+    function battleCount() external view returns (uint256) {
+        return _battles.length;
+    }
+
+    function pendingBattleOf(address player) external view returns (bool exists, uint256 battleId) {
+        uint256 plusOne = _pendingBattle[player];
+        if (plusOne == 0 || _battles[plusOne - 1].state != 0) return (false, 0);
+        return (true, plusOne - 1);
+    }
+
+    function battleRecordOf(address player)
+        external
+        view
+        returns (uint256 wins, uint256 losses, uint256 draws)
+    {
+        BattleRecord memory r = _battleRecords[player];
+        return (r.wins, r.losses, r.draws);
+    }
+
+    /// @notice Deterministic battle score: BATTLE_ROUNDS chances per side.
+    /// Pure and mirrored exactly by src/game/battle.ts for playback/replay.
+    /// Templates are slot-ordered [GK, DEF, MID, MID, FWD].
+    function computeBattleScore(
+        bytes32 seed,
+        uint8[5] memory home,
+        uint8 homeCoach,
+        uint8 homeFormation,
+        uint8[5] memory away,
+        uint8 awayCoach,
+        uint8 awayFormation
+    ) public pure returns (uint8 homeGoals, uint8 awayGoals) {
+        (uint256 homeThreshold, uint256 awayThreshold) =
+            _battleThresholds(home, homeCoach, homeFormation, away, awayCoach, awayFormation);
+        for (uint256 round = 0; round < BATTLE_ROUNDS; ++round) {
+            uint256 word = uint256(keccak256(abi.encode(seed, round)));
+            if (word % 1000 < homeThreshold) ++homeGoals;
+            if ((word >> 128) % 1000 < awayThreshold) ++awayGoals;
+        }
+    }
+
+    function _battleThresholds(
+        uint8[5] memory home,
+        uint8 homeCoach,
+        uint8 homeFormation,
+        uint8[5] memory away,
+        uint8 awayCoach,
+        uint8 awayFormation
+    ) private pure returns (uint256 homeThreshold, uint256 awayThreshold) {
+        homeThreshold = _sideThreshold(home, homeCoach, homeFormation, away, awayCoach, awayFormation);
+        awayThreshold = _sideThreshold(away, awayCoach, awayFormation, home, homeCoach, homeFormation);
+    }
+
+    function _sideThreshold(
+        uint8[5] memory own,
+        uint8 ownCoach,
+        uint8 ownFormation,
+        uint8[5] memory opp,
+        uint8 oppCoach,
+        uint8 oppFormation
+    ) private pure returns (uint256) {
+        (uint256 ownAtk,, uint256 ownCtl) = _teamScores(own, ownCoach);
+        (, uint256 oppDef, uint256 oppCtl) = _teamScores(opp, oppCoach);
+        (uint8 ownStyle,) = coachBattleInfo(ownCoach);
+        (uint8 oppStyle,) = coachBattleInfo(oppCoach);
+        return _goalThreshold(
+            ownAtk, oppDef, int256(ownCtl) - int256(oppCtl),
+            _styleBeats(ownStyle, oppStyle), ownFormation, oppFormation
+        );
+    }
+
+    /// @dev One base stat by index: 0 spd, 1 sho, 2 pas, 3 def, 4 phy.
+    function _stat(uint8 templateId, uint256 idx) private pure returns (uint256) {
+        (uint8 spd, uint8 sho, uint8 pas, uint8 def, uint8 phy) = playerBaseStats(templateId);
+        if (idx == 0) return spd;
+        if (idx == 1) return sho;
+        if (idx == 2) return pas;
+        if (idx == 3) return def;
+        return phy;
+    }
+
+    function _teamScores(uint8[5] memory t, uint8 coachTemplate)
+        private
+        pure
+        returns (uint256 attack, uint256 defense, uint256 control)
+    {
+        // Slots: 0 GK, 1 DEF, 2 MID, 3 MID, 4 FWD.
+        attack = 3 * _stat(t[4], 1) + 2 * _stat(t[4], 0) + _stat(t[2], 1) + _stat(t[3], 1)
+            + _stat(t[2], 2) + _stat(t[3], 2) + _stat(t[1], 2);
+        defense = 3 * _stat(t[0], 3) + 2 * _stat(t[0], 4) + 2 * _stat(t[1], 3) + _stat(t[1], 4)
+            + _stat(t[2], 3) + _stat(t[3], 3);
+        (, uint8 coachPower) = coachBattleInfo(coachTemplate);
+        control = 2 * (_stat(t[2], 2) + _stat(t[3], 2)) + _stat(t[1], 2) + _stat(t[0], 2)
+            + _stat(t[4], 2) + 2 * uint256(coachPower);
+    }
+
+    /// @dev Per-mille goal chance for one round, clamped to [40, 450].
+    function _goalThreshold(
+        uint256 attack,
+        uint256 defense,
+        int256 controlDiff,
+        bool coachEdge,
+        uint8 ownFormation,
+        uint8 oppFormation
+    ) private pure returns (uint256) {
+        int256 t = 180 + (int256(attack) - int256(defense)) / 3 + controlDiff / 20;
+        if (coachEdge) t += 30;
+        t += ownFormation == FORMATION_ATTACK ? int256(25) : int256(10);
+        t += oppFormation == FORMATION_ATTACK ? int256(20) : -int256(10);
+        if (t < 40) return 40;
+        if (t > 450) return 450;
+        return uint256(t);
+    }
+
+    /// @dev Coach style cycle: Press > Possession > Wall > Counter > Press.
+    function _styleBeats(uint8 style, uint8 vs) private pure returns (bool) {
+        return (style == 3 && vs == 2) || (style == 2 && vs == 1) || (style == 1 && vs == 0)
+            || (style == 0 && vs == 3);
+    }
+
+    function _recordResult(address challenger, address defender, uint8 winner) private {
+        if (winner == 0) {
+            _battleRecords[challenger].draws++;
+            _battleRecords[defender].draws++;
+        } else if (winner == 1) {
+            _battleRecords[challenger].wins++;
+            _battleRecords[defender].losses++;
+        } else {
+            _battleRecords[challenger].losses++;
+            _battleRecords[defender].wins++;
+        }
+    }
+
+    function _forfeit(uint256 battleId) private {
+        Battle storage battle = _battles[battleId];
+        battle.state = 2;
+        battle.winner = 2;
+        if (_pendingBattle[battle.challenger] == battleId + 1) delete _pendingBattle[battle.challenger];
+        _recordResult(battle.challenger, battle.defender, 2);
+        emit BattleForfeited(battleId, battle.challenger, battle.defender);
     }
 
     /// @notice Current UTC day index used for the daily pack.

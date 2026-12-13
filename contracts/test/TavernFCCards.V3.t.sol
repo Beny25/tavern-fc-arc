@@ -15,7 +15,7 @@ contract TavernFCCardsV3Test is TavernFCCardsTestBase {
   bytes32 sec=keccak256(abi.encode(who,pack,cards.premiumNonce(who)));
   bytes32 c=cards.premiumCommitment(who,sec,pack,cards.premiumNonce(who));
   vm.prank(who); cards.commitPremiumPack{value:0.5 ether}(pack,c);
-  vm.roll(block.number+2); vm.prank(who); id=cards.revealPremiumPack(sec);
+  vm.roll(vm.getBlockNumber()+2); vm.prank(who); id=cards.revealPremiumPack(sec);
  }
  function testPremiumPacksTradableAndPools() public {
   uint256 p=_premium(alice,0); assertTrue(cards.cardOf(p).premium); assertTrue(cards.cardOf(p).templateId!=5&&cards.cardOf(p).templateId!=8&&cards.cardOf(p).templateId!=11&&cards.cardOf(p).templateId!=12);

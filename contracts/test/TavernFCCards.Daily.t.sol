@@ -21,7 +21,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
     }
 
     function _reveal(address who, bytes32 sec) internal returns (uint256) {
-        vm.roll(block.number + 2);
+        vm.roll(vm.getBlockNumber() + 2);
         vm.prank(who);
         return cards.revealDailyPack(sec);
     }
@@ -57,7 +57,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
         vm.expectRevert(TavernFCCards.DailyPackAlreadyCommittedToday.selector);
         cards.commitDailyPack(bytes32(uint256(2)));
         // next UTC day works again
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         _commit(alice, keccak256("day2"));
         _reveal(alice, keccak256("day2"));
         assertEq(cards.dailyStreak(alice), 2);
@@ -68,7 +68,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
         vm.prank(alice);
         vm.expectRevert(TavernFCCards.RevealTooEarly.selector);
         cards.revealDailyPack(secret);
-        vm.roll(block.number + 2);
+        vm.roll(vm.getBlockNumber() + 2);
         vm.prank(alice);
         vm.expectRevert(TavernFCCards.BadSecret.selector);
         cards.revealDailyPack(keccak256("wrong"));
@@ -76,7 +76,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
 
     function test_Daily_ExpiredPackForfeitedNoReroll() public {
         _commit(alice, secret);
-        vm.roll(block.number + cards.REVEAL_WINDOW_BLOCKS() + 1);
+        vm.roll(vm.getBlockNumber() + cards.REVEAL_WINDOW_BLOCKS() + 1);
         vm.prank(alice);
         vm.expectRevert(TavernFCCards.RevealWindowExpired.selector);
         cards.revealDailyPack(secret);
@@ -85,7 +85,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
         vm.expectRevert(TavernFCCards.DailyPackAlreadyCommittedToday.selector);
         cards.commitDailyPack(bytes32(uint256(3)));
         // next day the expired pack is forfeited and a fresh commit works
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         _commit(alice, keccak256("fresh"));
         _reveal(alice, keccak256("fresh"));
         assertEq(cards.dailyStreak(alice), 1);
@@ -96,7 +96,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
             bytes32 sec = keccak256(abi.encode("day", d));
             _commit(alice, sec);
             _reveal(alice, sec);
-            vm.warp(block.timestamp + 1 days);
+            vm.warp(vm.getBlockTimestamp() + 1 days);
         }
         assertEq(cards.dailyStreak(alice), 7);
         // 8 starter + 7 daily players + 1 bonus coach
@@ -109,14 +109,14 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
     function test_Daily_BrokenStreakResets() public {
         _commit(alice, secret);
         _reveal(alice, secret);
-        vm.warp(block.timestamp + 3 days);
+        vm.warp(vm.getBlockTimestamp() + 3 days);
         _commit(alice, keccak256("back"));
         _reveal(alice, keccak256("back"));
         assertEq(cards.dailyStreak(alice), 1);
     }
 
     function testFuzz_Daily_RarityAlwaysMatchesTemplate(bytes32 sec, uint256 warpDays) public {
-        vm.warp(block.timestamp + bound(warpDays, 0, 365) * 1 days);
+        vm.warp(vm.getBlockTimestamp() + bound(warpDays, 0, 365) * 1 days);
         _commit(alice, sec);
         uint256 id = _reveal(alice, sec);
         TavernFCCards.Card memory card = cards.cardOf(id);

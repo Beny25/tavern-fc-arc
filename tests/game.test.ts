@@ -10,6 +10,7 @@ import { simulateMatch } from '../src/game/engine/simulate'
 import { levelInfo, attributesAtLevel, totalXpForMaxLevel, coachEffectAtLevel } from '../src/game/progression'
 import { computeRewards } from '../src/game/rewards'
 import { assignSlots, buildBotTeam, buildTeam, coachSnapshot, playerSnapshot } from '../src/game/teams'
+import { computeBattleRounds, deriveBattleSeed } from '../src/game/battle'
 import type { Rarity } from '../src/game/types'
 
 const starterTeam = (formation: '1-1-2-1' | '1-1-2-1-attack' = '1-1-2-1', coach = 0) =>
@@ -192,5 +193,48 @@ describe('daily pack recovery', () => {
     expect(isExpiredPending({ pending: true, commitDay: 11n, canCommitToday: false }, 11n)).toBe(false)
     expect(isExpiredPending({ pending: true, commitDay: 10n, canCommitToday: false }, 11n)).toBe(false)
     expect(isExpiredPending(undefined, 11n)).toBe(false)
+  })
+})
+
+describe('ghost battle mirror (contract computeBattleScore)', () => {
+  const seed = '0x1111111111111111111111111111111111111111111111111111111111111111' as const
+  test('fixed vector matches the Solidity test vector', () => {
+    const o = computeBattleRounds(seed,
+      { players: [5, 4, 2, 3, 0], coachTemplate: 0, formation: 0 },
+      { players: [5, 4, 2, 3, 1], coachTemplate: 1, formation: 1 })
+    expect(o.homeGoals).toBe(3)
+    expect(o.awayGoals).toBe(4)
+    expect(o.winner).toBe(2)
+    expect(o.rounds).toHaveLength(10)
+    expect(o.rounds[9].homeScore).toBe(3)
+    expect(o.rounds[9].awayScore).toBe(4)
+  })
+  test('replay is deterministic and seed derivation is stable', () => {
+    const side = { players: [11, 4, 7, 10, 13], coachTemplate: 5, formation: 1 }
+    const opp = { players: [5, 4, 2, 3, 0], coachTemplate: 0, formation: 0 }
+    expect(computeBattleRounds(seed, side, opp)).toEqual(computeBattleRounds(seed, side, opp))
+    const derived = deriveBattleSeed({
+      secret: seed, futureBlockHash: seed, battleId: 0n,
+      challengerHash: seed, defenderHash: seed,
+    })
+    expect(derived).toMatch(/^0x[0-9a-f]{64}$/)
+    expect(deriveBattleSeed({
+      secret: seed, futureBlockHash: seed, battleId: 1n,
+      challengerHash: seed, defenderHash: seed,
+    })).not.toBe(derived)
+  })
+  test('stronger ghost team wins more often over many seeds', () => {
+    let wins = 0, losses = 0
+    for (let i = 0; i < 100; i++) {
+      const s = `0x${i.toString(16).padStart(64, '0')}` as const
+      const o = computeBattleRounds(s,
+        { players: [11, 4, 7, 10, 13], coachTemplate: 5, formation: 0 },
+        { players: [5, 4, 2, 3, 0], coachTemplate: 0, formation: 0 })
+      if (o.winner === 1) wins++
+      else if (o.winner === 2) losses++
+      expect(o.homeGoals).toBeLessThanOrEqual(10)
+      expect(o.awayGoals).toBeLessThanOrEqual(10)
+    }
+    expect(wins).toBeGreaterThan(losses)
   })
 })

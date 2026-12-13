@@ -37,12 +37,40 @@ Arc Studio prototype that was then audited and reworked.
   Free soulbound cards are rejected by the contract.
 - Testnet only; never mainnet. Test assets have no real value.
 
+## Ghost Arena — async PvC battles (v4)
+
+- **Save a ghost team**: a frozen onchain snapshot of your legal five
+  (1 GK, 1 DF, 2 MF, 1 FWD in natural slots) + coach + formation. The contract
+  validates ownership and positions at save time. One ghost per wallet;
+  re-saving updates it, but battles already started keep their locked copy.
+- **Challenge offline opponents**: pick any saved ghost team from the onchain
+  opponent list. The defender does not need to be online — this is async PvC
+  against a snapshot, not live PvP. Two house ghosts ("Tavern Ghosts" and
+  "Practice Ghosts", starter commons) are seeded so the Arena is never empty.
+- **Commit-reveal seed**: starting a battle commits a hash of your secret and
+  locks both snapshots. The seed mixes your secret with the hash of the block
+  *after* your commit — unknown when you commit — so the outcome cannot be
+  ground offline. One pending battle per challenger; abandoning it past the
+  reveal window records a forfeit loss, not a free re-roll.
+- **Contract-verified result**: the score (10 chances per side) is a
+  deterministic function of the seed and the locked cards' base stats.
+  `revealBattle` recomputes it onchain and reverts if your claimed score
+  differs, so a fake result cannot be recorded. Round playback in the UI is a
+  replay of the same formula; anyone can replay a battle from its revealed
+  seed + locked snapshots.
+- **Honest limits**: base stats only — offchain XP/levels never count. A
+  snapshot stays as saved until its owner re-saves, even if a premium card in
+  it is later sold. No stakes and no rewards; W/L/D record only.
+
 ## What is onchain, what is not
 
 - Onchain (Arc Testnet): team name/logo, card ownership, template, rarity, premium flag, starter claim,
-  daily/premium pack commit/reveal, streak, marketplace listings/proceeds.
-- Offchain prototype (browser local storage): XP and leveling, team and
-  formation, coach tactics, bot opponent, match simulation, match record.
+  daily/premium pack commit/reveal, streak, marketplace listings/proceeds,
+  ghost-team snapshots, battle commitments/seeds, contract-verified battle
+  results and W/L/D records.
+- Offchain prototype (browser local storage): XP and leveling, team selection
+  and coach tactics (until saved as a ghost snapshot), bot practice opponent
+  and its simulation, battle round playback (deterministic replay).
   XP is not validated onchain and must never gate rewards.
 - Demo mode uses local practice cards, clearly labeled, not onchain.
 
@@ -63,11 +91,13 @@ bun run dev
 ```
 
 Wallet mode uses the public Arc Testnet deployment
-[`0xe9F11287E72584fEb9Ff6fFD399c4Cb7472d606D`](https://testnet.arcscan.app/address/0xe9F11287E72584fEb9Ff6fFD399c4Cb7472d606D)
-(v3 team + premium + marketplace; deploy tx
-[`0x78a088890c85f2beeddd8707868eee2626f4c26fda93bfd77d7873983433a81c`](https://testnet.arcscan.app/tx/0x78a088890c85f2beeddd8707868eee2626f4c26fda93bfd77d7873983433a81c)).
-`VITE_TAVERN_CARDS_ADDRESS` can override it. The older Arc Studio prototype
-contract does not have the daily pack — do not reuse it.
+[`0xB78577f18037DA495eD793881C097fDad4438104`](https://testnet.arcscan.app/address/0xB78577f18037DA495eD793881C097fDad4438104)
+(v4 = v3 team + premium + marketplace, plus ghost-team battles; deploy tx
+[`0x4af6f402a343c6c997117438db9be5bf21ae98d49c75db12ea49ed6bd3c2d326`](https://testnet.arcscan.app/tx/0x4af6f402a343c6c997117438db9be5bf21ae98d49c75db12ea49ed6bd3c2d326)).
+`VITE_TAVERN_CARDS_ADDRESS` can override it. This is a fresh contract:
+v3 cards, team names and listings do **not** carry over — claim the starter
+pack and create your team again on v4. Do not point the UI at the v3 or the
+older Arc Studio prototype contract.
 
 ### Scripts
 
@@ -80,7 +110,9 @@ contract does not have the daily pack — do not reuse it.
 
 ## Layout
 
-- `contracts/TavernFCCards.sol` — team identity, soulbound free cards, premium NFT packs, marketplace
+- `contracts/TavernFCCards.sol` — team identity, soulbound free cards, premium NFT packs, marketplace, ghost-team battles
+- `src/game/battle.ts` — exact TS mirror of the contract battle score (playback/replay)
+- `scripts/deploy-v4.ts` — deploy + seed house ghosts + live battle check (testnet only)
 - `contracts/test/` — Foundry tests (claim, cards, daily, invariants)
 - `src/game/` — card data, balance, progression, battle engine
 - `src/hooks/useDailyPack.ts` — daily commit/reveal flow

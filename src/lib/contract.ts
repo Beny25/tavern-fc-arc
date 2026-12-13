@@ -58,6 +58,7 @@ export const cardsAbi = [
   },
 
   { type:'function',name:'createTeam',stateMutability:'nonpayable',inputs:[{name:'name',type:'string'},{name:'logoId',type:'uint8'}],outputs:[] },
+  { type:'function',name:'teamNameOwner',stateMutability:'view',inputs:[{name:'nameHash',type:'bytes32'}],outputs:[{name:'owner',type:'address'}] },
   { type:'function',name:'teamOf',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{name:'name',type:'string'},{name:'logoId',type:'uint8'},{name:'exists',type:'bool'}] },
   { type:'function',name:'commitPremiumPack',stateMutability:'payable',inputs:[{name:'packType',type:'uint8'},{name:'commitment',type:'bytes32'}],outputs:[] },
   { type:'function',name:'revealPremiumPack',stateMutability:'nonpayable',inputs:[{name:'secret',type:'bytes32'}],outputs:[{type:'uint256'}] },

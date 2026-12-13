@@ -1,12 +1,23 @@
 import { Plus, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { keccak256, toBytes, zeroAddress } from 'viem'
 import { useAccount, useReadContract, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { TEAM_LOGOS, TeamLogo } from '@/components/TeamLogo'
 import { ErrorNote, Spinner } from '@/components/ui/bits'
 import { friendlyError } from '@/hooks/useStarterClaim'
 import { ARC_CHAIN_ID, CARDS_ADDRESS, cardsAbi } from '@/lib/contract'
+import { isValidTeamName, normalizeTeamName } from '@/lib/teamName'
 
 const dismissKey=(a:string)=>`tavernfc.team-popup-dismissed.${a.toLowerCase()}`
+
+function teamError(e:unknown):string{
+ const m=(e instanceof Error?e.message:String(e)).toLowerCase()
+ if(m.includes('teamnametaken'))return 'That team name is already taken. Pick another name.'
+ if(m.includes('teamalreadycreated'))return 'This wallet already has a team onchain.'
+ if(m.includes('invalidteamname'))return 'Name must be 3–20 letters, numbers and single spaces. No symbols.'
+ if(m.includes('invalidlogo'))return 'Pick a logo, then try again.'
+ return friendlyError(e)
+}
 
 export function TeamIdentity(){
  const {address,chainId,isConnected}=useAccount(); const {switchChainAsync}=useSwitchChain()
@@ -16,7 +27,14 @@ export function TeamIdentity(){
  const enabled=isConnected&&!!address&&!!CARDS_ADDRESS
  const teamQ=useReadContract({address:CARDS_ADDRESS,abi:cardsAbi,functionName:'teamOf',args:address?[address]:undefined,chainId:ARC_CHAIN_ID,query:{enabled}})
  const team=teamQ.data?{name:teamQ.data[0],logoId:teamQ.data[1],exists:teamQ.data[2]}:undefined
- const validName=/^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/.test(name)&&name.length>=3&&name.length<=20
+ const cleanName=useMemo(()=>normalizeTeamName(name),[name])
+ const validName=isValidTeamName(cleanName)
+ // Live availability check against the same lowercase hash the contract uses.
+ const nameHash=useMemo(()=>validName?keccak256(toBytes(cleanName.toLowerCase())):undefined,[cleanName,validName])
+ const ownerQ=useReadContract({address:CARDS_ADDRESS,abi:cardsAbi,functionName:'teamNameOwner',args:nameHash?[nameHash]:undefined,chainId:ARC_CHAIN_ID,query:{enabled:enabled&&!!nameHash&&open}})
+ const nameTaken=!!ownerQ.data&&ownerQ.data!==zeroAddress&&ownerQ.data.toLowerCase()!==address?.toLowerCase()
+ const checkingName=validName&&!ownerQ.isError&&(ownerQ.isLoading||ownerQ.isFetching)
+ const canCreate=validName&&!nameTaken&&!checkingName&&!busy
 
  // Popup appears after connect when this wallet has no team yet.
  // Dismissing hides it for this browser session only; the header reminder
@@ -32,15 +50,30 @@ export function TeamIdentity(){
    void teamQ.refetch().then(()=>{setBusy(false);setOpen(false);reset()})
  },[receipt.isSuccess,hash]) // eslint-disable-line react-hooks/exhaustive-deps
 
+ useEffect(()=>{
+   if(!receipt.isError||!hash||handled.current===hash)return; handled.current=hash
+   setBusy(false);setError(teamError(receipt.error));reset()
+ },[receipt.isError,hash]) // eslint-disable-line react-hooks/exhaustive-deps
+
  if(!enabled||!address)return null
  const dismiss=()=>{sessionStorage.setItem(dismissKey(address),'1');setOpen(false)}
  async function create(){
+   if(!canCreate)return
    setError(undefined);setBusy(true)
    try{
      if(chainId!==ARC_CHAIN_ID)await switchChainAsync({chainId:ARC_CHAIN_ID})
-     await writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'createTeam',args:[name,logoId],chainId:ARC_CHAIN_ID})
-   }catch(e){setBusy(false);const t=friendlyError(e);if(!t.startsWith('Transaction cancelled'))setError(t)}
+     await writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'createTeam',args:[cleanName,logoId],chainId:ARC_CHAIN_ID})
+   }catch(e){setBusy(false);const t=teamError(e);if(!t.startsWith('Transaction cancelled'))setError(t)}
  }
+ const status=busy
+   ?'Confirm in your wallet, then wait for Arc Testnet…'
+   :name.length===0?'Type a team name to enable the button.'
+   :!validName?'Use 3–20 letters, numbers and single spaces. No symbols.'
+   :checkingName?'Checking if the name is free…'
+   :nameTaken?'That name is already taken. Pick another.'
+   :ownerQ.isError?'Could not check the name (network). You can still try — the contract will reject a taken name.'
+   :chainId!==ARC_CHAIN_ID?'Name is free. Creating will switch you to Arc Testnet first.'
+   :'Name is free — ready to create.'
  return <>
   {team?.exists
    ?<span className="flex min-h-[44px] max-w-[150px] items-center gap-2 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1" title={team.name}>
@@ -58,13 +91,14 @@ export function TeamIdentity(){
     </div>
     <div className="min-h-0 overflow-y-auto overscroll-contain pr-0.5 [touch-action:pan-y]">
      <p className="mt-1 text-[13px] leading-snug text-parchment/75 sm:text-sm">One team per wallet, saved onchain. Name 3–20 characters, letters, numbers and single spaces only. No symbols. Unique.</p>
-     <input value={name} onChange={e=>setName(e.target.value)} maxLength={20} placeholder="Bandit FC" autoComplete="off" className="mt-3 min-h-[48px] w-full rounded-xl border border-gold/30 bg-black/50 px-4 py-2.5 text-base text-cream outline-none"/>
-     <div className="mt-1 text-right text-xs text-parchment/50">{name.length}/20</div>
+     <input value={name} onChange={e=>{setName(e.target.value);setError(undefined)}} maxLength={24} placeholder="Bandit FC" autoComplete="off" className="mt-3 min-h-[48px] w-full rounded-xl border border-gold/30 bg-black/50 px-4 py-2.5 text-base text-cream outline-none"/>
+     <div className="mt-1 text-right text-xs text-parchment/50">{cleanName.length}/20</div>
      <div className="mt-1 grid grid-cols-4 justify-items-center gap-2">{TEAM_LOGOS.map((l,i)=><button key={l.name} type="button" title={l.name} aria-label={l.name} aria-pressed={logoId===i} onClick={()=>setLogoId(i)} className={`min-h-[52px] min-w-[52px] rounded-2xl p-1 ${logoId===i?'ring-2 ring-gold-hi':'opacity-70'}`}><TeamLogo logoId={i} size={44}/></button>)}</div>
      {error&&<div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
     </div>
     <div className="shrink-0 pt-3">
-     <button disabled={!validName||busy} className="btn-gold min-h-[50px] w-full rounded-xl px-8" onClick={()=>void create()}>{busy?<Spinner className="h-5 w-5"/>:'CREATE TEAM'}</button>
+     <p aria-live="polite" className={`mb-2 text-center text-[13px] leading-snug ${nameTaken||(!validName&&name.length>0)?'text-red-300':'text-parchment/70'}`}>{status}</p>
+     <button disabled={!canCreate} className="btn-gold flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl px-8" onClick={()=>void create()}>{busy?<><Spinner className="h-5 w-5"/> CREATING…</>:'CREATE TEAM'}</button>
      <button type="button" onClick={dismiss} className="mt-1 min-h-[42px] w-full text-sm text-parchment/65 hover:text-cream">Later — remind me</button>
     </div>
    </div>

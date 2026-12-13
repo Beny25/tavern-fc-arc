@@ -165,3 +165,14 @@ describe('rewards', () => {
     expect(levelInfo(xp, 'Common').maxed).toBe(true)
   })
 })
+
+import { isValidTeamName, normalizeTeamName } from '../src/lib/teamName'
+describe('team name normalization', () => {
+  test('trailing/double spaces from mobile keyboards still validate', () => {
+    expect(normalizeTeamName('Bandit FC ')).toBe('Bandit FC')
+    expect(isValidTeamName(normalizeTeamName('Bandit FC '))).toBe(true)
+    expect(isValidTeamName(normalizeTeamName('  Bandit   FC  '))).toBe(true)
+    expect(isValidTeamName(normalizeTeamName('Bandit! FC'))).toBe(false)
+    expect(isValidTeamName(normalizeTeamName('FC'))).toBe(false)
+  })
+})

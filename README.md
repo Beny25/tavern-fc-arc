@@ -2,7 +2,11 @@
 
 A cartoon bandit football card game on **Arc Testnet** (chain 5042002).
 Collect original player and coach cards, build a 5v5 team (1 GK, 1 DF, 2 MF, 1 FW + coach), pick a formation
-and a coach style, and watch an automated match against a bot.
+and a coach style, and save it onchain as a ghost team. Then challenge other
+players' ghost teams in async battles: commit the battle onchain, watch the
+animated offchain replay with English commentary, and confirm the final result
+onchain — the contract recomputes the score from the locked seed and team
+snapshots, so a fake result reverts.
 
 > Masked-bandit Robin Hood rules: fair for ordinary people, and the tavern takes nothing.
 

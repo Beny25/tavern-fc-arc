@@ -16,16 +16,18 @@ const starterTeam = (formation: '1-1-2-1' | '1-1-2-1-attack' = '1-1-2-1', coach 
   buildTeam('You', [5, 4, 2, 3, 0].map((i) => playerSnapshot(`p${i}`, PLAYER_TEMPLATES[i], 1)), coachSnapshot('c', coach, 1), formation)
 
 describe('catalog', () => {
-  test('12 players and 4 coaches with contract-matching rarities', () => {
-    expect(PLAYER_TEMPLATES).toHaveLength(12)
-    expect(COACH_TEMPLATES).toHaveLength(4)
+  test('14 players and 6 coaches with contract-matching rarities', () => {
+    expect(PLAYER_TEMPLATES).toHaveLength(14)
+    expect(COACH_TEMPLATES).toHaveLength(6)
     const r: Rarity[] = PLAYER_TEMPLATES.map((p) => p.rarity)
     expect(r.slice(0, 6).every((x) => x === 'Common')).toBe(true)
     expect(r.slice(6, 9).every((x) => x === 'Rare')).toBe(true)
     expect(r.slice(9, 11).every((x) => x === 'Epic')).toBe(true)
     expect(r[11]).toBe('Legendary')
-    expect(COACH_TEMPLATES.map((c) => c.rarity)).toEqual(['Common', 'Common', 'Rare', 'Rare'])
-    expect(COACH_TEMPLATES.map((c) => c.style)).toEqual(['Counter Attack', 'Defensive Wall', 'Possession', 'High Press'])
+    expect(r[12]).toBe('Epic')
+    expect(r[13]).toBe('Legendary')
+    expect(COACH_TEMPLATES.map((c) => c.rarity)).toEqual(['Common', 'Common', 'Rare', 'Rare', 'Epic', 'Legendary'])
+    expect(COACH_TEMPLATES.map((c) => c.style)).toEqual(['Counter Attack', 'Defensive Wall', 'Possession', 'High Press', 'Possession', 'High Press'])
   })
   test('starter pack fields a legal 5v5: 1 GK, 1 defender, 2 midfielders, 2 forwards', () => {
     const pos = PLAYER_TEMPLATES.slice(0, 6).map((p) => p.position)
@@ -126,7 +128,7 @@ describe('auto battle', () => {
           if (r.winner === 'home') wins++
         }
       }
-      return wins / (150 * 3)
+      return wins / (150 * (COACH_TEMPLATES.length - 1))
     })
     for (const r of rates) {
       expect(r).toBeGreaterThan(0.25)

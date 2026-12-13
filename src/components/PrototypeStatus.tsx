@@ -6,6 +6,8 @@ const ONCHAIN = [
   'Unique card IDs',
   'Fixed starter pack, once per wallet (soulbound)',
   'Free daily soulbound pack, commit-reveal, fixed odds 60/28/10/2',
+  'Unique team name + logo, premium Player/GK/Coach NFT packs',
+  'Premium-only marketplace, 0% tavern fee',
   'Card rarity, fixed at mint',
 ]
 const OFFCHAIN = [
@@ -54,7 +56,7 @@ export function PrototypeStatus({ mode }: { mode: 'wallet' | 'demo' }) {
           </a>
         )}
       </div>
-      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound by design: no marketplace, no resale. Future work: onchain XP anchoring and PvP.</p>
+      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound; only Premium NFT cards can be traded. Future work: onchain XP anchoring and PvP.</p>
     </section>
   )
 }

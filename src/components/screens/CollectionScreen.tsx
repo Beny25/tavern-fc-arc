@@ -36,7 +36,7 @@ export function CollectionScreen() {
 
   return (
     <div>
-      <SectionTitle sub="12 player cards and 4 coach cards. Owned cards show real level and XP; the rest are shown locked.">
+      <SectionTitle sub="14 player cards and 6 coach cards. Owned cards show real level and XP; the rest are shown locked.">
         Card Collection
       </SectionTitle>
 
@@ -48,8 +48,8 @@ export function CollectionScreen() {
       )}
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <Chip active={tab === 'players'} onClick={() => setTab('players')}>Players {playersOwned}/12</Chip>
-        <Chip active={tab === 'coaches'} onClick={() => setTab('coaches')}>Coaches {coachesOwned}/4</Chip>
+        <Chip active={tab === 'players'} onClick={() => setTab('players')}>Players {playersOwned}/14</Chip>
+        <Chip active={tab === 'coaches'} onClick={() => setTab('coaches')}>Coaches {coachesOwned}/6</Chip>
         <span className="mx-1 hidden h-6 w-px bg-gold/25 sm:block" />
         {(['All', ...RARITIES] as const).map((r) => (
           <Chip key={r} active={rarity === r} onClick={() => setRarity(r)}>{r}</Chip>
@@ -68,11 +68,11 @@ export function CollectionScreen() {
               <motion.div key={card?.instanceId ?? `${tab}-${t.id}`} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.4) }}>
                 {tab === 'players' ? (
                   <PlayerCard
-                    template={PLAYER_TEMPLATES[t.id]} rarity={r} level={info?.level ?? 1} levelInfo={info}
+                    template={PLAYER_TEMPLATES[t.id]} premium={card?.premium} rarity={r} level={info?.level ?? 1} levelInfo={info}
                     attrs={attributesAtLevel(PLAYER_TEMPLATES[t.id], info?.level ?? 1)} size="md" locked={!card} onClick={open}
                   />
                 ) : (
-                  <CoachCard template={COACH_TEMPLATES[t.id]} rarity={r} level={info?.level ?? 1} levelInfo={info} size="md" locked={!card} onClick={open} />
+                  <CoachCard template={COACH_TEMPLATES[t.id]} premium={card?.premium} rarity={r} level={info?.level ?? 1} levelInfo={info} size="md" locked={!card} onClick={open} />
                 )}
               </motion.div>
             )
@@ -80,7 +80,7 @@ export function CollectionScreen() {
         </motion.div>
       )}
       <p className="mt-8 text-center text-xs text-parchment/50">
-        Locked cards are catalog previews. They are not owned and cannot be obtained in this prototype.
+        Locked cards are catalog previews. Free cards are soulbound; Premium NFT cards are tradable.
       </p>
       <CardDetail target={detail} onClose={() => setDetail(null)} />
     </div>

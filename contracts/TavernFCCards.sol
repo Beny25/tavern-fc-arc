@@ -23,7 +23,12 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         uint8 kind;
         uint8 templateId;
         uint8 rarity;
+        bool premium;
     }
+
+    struct Team { string name; uint8 logoId; bool exists; }
+    struct PremiumPack { bytes32 commitment; uint8 packType; uint256 commitBlock; uint256 nonce; }
+    struct Listing { address seller; uint256 price; bool active; }
 
     uint8 public constant KIND_PLAYER = 0;
     uint8 public constant KIND_COACH = 1;
@@ -43,6 +48,12 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     /// @notice Reveal must land within this many blocks of the commit block
     /// (blockhash is only available for the last 256 blocks).
     uint256 public constant REVEAL_WINDOW_BLOCKS = 250;
+    uint8 public constant PACK_PLAYER = 0;
+    uint8 public constant PACK_GK = 1;
+    uint8 public constant PACK_COACH = 2;
+    uint256 public constant PREMIUM_PACK_PRICE = 0.5 ether;
+    uint8 public constant LOGO_COUNT = 8;
+    address public immutable treasury;
 
     struct DailyPack {
         bytes32 commitment;
@@ -56,6 +67,14 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     mapping(address player => DailyPack pack) private _pendingDaily;
     mapping(address player => uint256 day) public lastDailyDay;
     mapping(address player => uint256 streak) public dailyStreak;
+    mapping(address player => Team team) private _teams;
+    mapping(bytes32 nameHash => address owner) public teamNameOwner;
+    mapping(address player => PremiumPack pack) private _pendingPremium;
+    mapping(address player => uint256 nonce) public premiumNonce;
+    mapping(uint256 tokenId => Listing listing) public listings;
+    mapping(address seller => uint256 amount) public proceeds;
+    uint256[] private _listingTokenIds;
+    uint256 public packRevenue;
 
     error StarterPackAlreadyClaimed();
     error Soulbound();
@@ -68,12 +87,22 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     error BadSecret();
     error InvalidPlayerTemplate(uint8 templateId);
     error InvalidCoachTemplate(uint8 templateId);
+    error TeamAlreadyCreated(); error TeamNameTaken(); error InvalidTeamName(); error InvalidLogo();
+    error InvalidPackType(); error WrongPackPrice(); error PremiumPackPending(); error NoPendingPremiumPack();
+    error NotPremium(); error NotTokenOwner(); error InvalidPrice(); error ListingNotActive(); error WrongPrice();
+    error NothingToWithdraw(); error TransferFailed(); error OnlyTreasury();
 
     event StarterPackClaimed(address indexed player, uint256 firstTokenId, uint256 count);
     event DailyPackCommitted(address indexed player, uint256 day, uint256 commitBlock);
     event DailyPackRevealed(
         address indexed player, uint256 day, uint256 tokenId, uint8 rarity, uint256 streak
     );
+    event TeamCreated(address indexed player, string name, uint8 logoId);
+    event PremiumPackCommitted(address indexed player, uint8 packType, uint256 nonce, uint256 commitBlock);
+    event PremiumPackRevealed(address indexed player, uint8 packType, uint256 tokenId, uint8 rarity);
+    event PremiumListed(uint256 indexed tokenId, address indexed seller, uint256 price);
+    event PremiumSold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price);
+    event PremiumListingCancelled(uint256 indexed tokenId, address indexed seller);
     event CardMinted(
         address indexed to,
         uint256 indexed tokenId,
@@ -82,22 +111,24 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         uint8 rarity
     );
 
-    constructor() ERC721("Tavern FC Cards", "TFC") {}
+    constructor() ERC721("Tavern FC Cards", "TFC") { treasury = msg.sender; }
 
     /// @notice Returns the catalog rarity for a player template (0 through 11).
     function playerTemplateRarity(uint8 templateId) public pure returns (uint8) {
-        if (templateId >= 12) revert InvalidPlayerTemplate(templateId);
+        if (templateId >= 14) revert InvalidPlayerTemplate(templateId);
         if (templateId < 6) return RARITY_COMMON;
         if (templateId < 9) return RARITY_RARE;
-        if (templateId < 11) return RARITY_EPIC;
+        if (templateId < 11 || templateId == 12) return RARITY_EPIC;
         return RARITY_LEGENDARY;
     }
 
     /// @notice Returns the catalog rarity for a coach template (0 through 3).
     function coachTemplateRarity(uint8 templateId) public pure returns (uint8) {
-        if (templateId >= 4) revert InvalidCoachTemplate(templateId);
+        if (templateId >= 6) revert InvalidCoachTemplate(templateId);
         if (templateId < 2) return RARITY_COMMON;
-        return RARITY_RARE;
+        if (templateId < 4) return RARITY_RARE;
+        if (templateId == 4) return RARITY_EPIC;
+        return RARITY_LEGENDARY;
     }
 
     /// @notice Claims the same six players (template ids 0-5: 2 FW, 2 MF, 1 DF, 1 GK in the frontend catalog) and two coaches once per calling wallet.
@@ -119,6 +150,118 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         );
     }
 
+
+
+    function createTeam(string calldata name, uint8 logoId) external {
+        if (_teams[msg.sender].exists) revert TeamAlreadyCreated();
+        if (logoId >= LOGO_COUNT) revert InvalidLogo();
+        bytes memory b = bytes(name);
+        if (b.length < 3 || b.length > 20) revert InvalidTeamName();
+        bytes memory norm = new bytes(b.length);
+        for (uint256 i=0;i<b.length;i++) {
+            bytes1 c=b[i];
+            bool upper=c>="A"&&c<="Z"; bool lower=c>="a"&&c<="z"; bool digit=c>="0"&&c<="9"; bool space=c==" ";
+            if (!upper&&!lower&&!digit&&!space) revert InvalidTeamName();
+            if (space && (i==0||i==b.length-1||b[i-1]==" ")) revert InvalidTeamName();
+            norm[i]=upper?bytes1(uint8(c)+32):c;
+        }
+        bytes32 h=keccak256(norm);
+        if (teamNameOwner[h]!=address(0)) revert TeamNameTaken();
+        teamNameOwner[h]=msg.sender;
+        _teams[msg.sender]=Team({name:name,logoId:logoId,exists:true});
+        emit TeamCreated(msg.sender,name,logoId);
+    }
+    function teamOf(address player) external view returns (string memory name,uint8 logoId,bool exists) {
+        Team memory t=_teams[player]; return (t.name,t.logoId,t.exists);
+    }
+    function premiumCommitment(address player,bytes32 secret,uint8 packType,uint256 nonce) public pure returns(bytes32){
+        return keccak256(abi.encode(player,secret,packType,nonce));
+    }
+    function commitPremiumPack(uint8 packType,bytes32 commitment) external payable {
+        if (packType>2) revert InvalidPackType();
+        if (commitment==bytes32(0)) revert EmptyCommitment();
+        if (msg.value!=PREMIUM_PACK_PRICE) revert WrongPackPrice();
+        PremiumPack storage p=_pendingPremium[msg.sender];
+        if (p.commitment!=bytes32(0) && block.number<=p.commitBlock+REVEAL_WINDOW_BLOCKS) revert PremiumPackPending();
+        packRevenue+=msg.value;
+        uint256 nonce=premiumNonce[msg.sender]++;
+        _pendingPremium[msg.sender]=PremiumPack(commitment,packType,block.number,nonce);
+        emit PremiumPackCommitted(msg.sender,packType,nonce,block.number);
+    }
+    function premiumState(address player) external view returns(bool pending,uint8 packType,uint256 nonce,uint256 revealDeadlineBlock){
+        PremiumPack memory p=_pendingPremium[player];
+        return (p.commitment!=bytes32(0),p.packType,p.nonce,p.commitment==bytes32(0)?0:p.commitBlock+REVEAL_WINDOW_BLOCKS);
+    }
+    function revealPremiumPack(bytes32 secret) external returns(uint256 tokenId){
+        PremiumPack memory p=_pendingPremium[msg.sender];
+        if(p.commitment==bytes32(0)) revert NoPendingPremiumPack();
+        if(block.number<=p.commitBlock+1) revert RevealTooEarly();
+        if(block.number>p.commitBlock+REVEAL_WINDOW_BLOCKS) revert RevealWindowExpired();
+        if(premiumCommitment(msg.sender,secret,p.packType,p.nonce)!=p.commitment) revert BadSecret();
+        delete _pendingPremium[msg.sender];
+        bytes32 entropy=keccak256(abi.encode(secret,blockhash(p.commitBlock+1),msg.sender,p.packType,p.nonce));
+        uint256 roll=uint256(entropy)%100; uint256 pick=(uint256(entropy)>>8);
+        uint8 rarity=roll<60?0:roll<88?1:roll<98?2:3;
+        uint8 kind=p.packType==PACK_COACH?KIND_COACH:KIND_PLAYER; uint8 templateId;
+        if(p.packType==PACK_PLAYER){
+            if(rarity==0) templateId=uint8(pick%5); else if(rarity==1) templateId=6+uint8(pick%2);
+            else if(rarity==2) templateId=9+uint8(pick%2); else templateId=13;
+        } else if(p.packType==PACK_GK){
+            templateId=rarity==0?5:rarity==1?8:rarity==2?12:11;
+        } else {
+            if(rarity==0) templateId=uint8(pick%2); else if(rarity==1) templateId=2+uint8(pick%2);
+            else templateId=rarity==2?4:5;
+        }
+        tokenId=_mintCard(msg.sender,kind,templateId,true);
+        emit PremiumPackRevealed(msg.sender,p.packType,tokenId,rarity);
+    }
+    function listPremium(uint256 tokenId,uint256 price) external {
+        if(price==0) revert InvalidPrice();
+        if(ownerOf(tokenId)!=msg.sender) revert NotTokenOwner();
+        if(!_cards[tokenId].premium) revert NotPremium();
+        if(listings[tokenId].active) revert ListingNotActive();
+        listings[tokenId]=Listing(msg.sender,price,true);
+        _listingTokenIds.push(tokenId);
+        _transfer(msg.sender,address(this),tokenId);
+        emit PremiumListed(tokenId,msg.sender,price);
+    }
+    function cancelListing(uint256 tokenId) external {
+        Listing memory l=listings[tokenId];
+        if(!l.active||l.seller!=msg.sender) revert ListingNotActive();
+        delete listings[tokenId];
+        _transfer(address(this),msg.sender,tokenId);
+        emit PremiumListingCancelled(tokenId,msg.sender);
+    }
+    function buyPremium(uint256 tokenId) external payable {
+        Listing memory l=listings[tokenId];
+        if(!l.active) revert ListingNotActive();
+        if(msg.value!=l.price) revert WrongPrice();
+        delete listings[tokenId];
+        proceeds[l.seller]+=msg.value;
+        _transfer(address(this),msg.sender,tokenId);
+        emit PremiumSold(tokenId,l.seller,msg.sender,l.price);
+    }
+    function withdrawProceeds() external {
+        uint256 amount=proceeds[msg.sender];
+        if(amount==0) revert NothingToWithdraw();
+        proceeds[msg.sender]=0;
+        (bool ok,)=payable(msg.sender).call{value:amount}("");
+        if(!ok) revert TransferFailed();
+    }
+    function withdrawTreasury() external {
+        if(msg.sender!=treasury) revert OnlyTreasury();
+        uint256 reserved=packRevenue;
+        packRevenue=0;
+        if(reserved==0) revert NothingToWithdraw();
+        (bool ok,)=payable(treasury).call{value:reserved}("");
+        if(!ok) revert TransferFailed();
+    }
+    function activeListings() external view returns(uint256[] memory tokenIds,address[] memory sellers,uint256[] memory prices){
+        uint256 n=0;
+        for(uint256 i=0;i<_listingTokenIds.length;i++) if(listings[_listingTokenIds[i]].active) n++;
+        tokenIds=new uint256[](n); sellers=new address[](n); prices=new uint256[](n); uint256 j=0;
+        for(uint256 i=0;i<_listingTokenIds.length;i++){uint256 id=_listingTokenIds[i]; Listing memory l=listings[id]; if(l.active){tokenIds[j]=id;sellers[j]=l.seller;prices[j]=l.price;j++;}}
+    }
 
     /// @notice Current UTC day index used for the daily pack.
     function currentDay() public view returns (uint256) {
@@ -268,6 +411,8 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
             Strings.toString(uint256(card.templateId)),
             '"},{"trait_type":"Rarity","value":"',
             _rarityName(card.rarity),
+            '"},{"trait_type":"Edition","value":"',
+            card.premium ? "Premium NFT" : "Free Soulbound",
             '"}]}'
         );
         return string.concat("data:application/json;base64,", Base64.encode(json));
@@ -275,13 +420,14 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
 
     /// @dev Private; rarity is derived from the template catalog internally,
     /// never supplied by a caller. Records are never updated.
-    function _mintCard(address to, uint8 kind, uint8 templateId) private returns (uint256) {
+    function _mintCard(address to, uint8 kind, uint8 templateId) private returns (uint256) { return _mintCard(to,kind,templateId,false); }
+    function _mintCard(address to, uint8 kind, uint8 templateId, bool premium) private returns (uint256) {
         uint8 rarity = kind == KIND_PLAYER
             ? playerTemplateRarity(templateId)
             : coachTemplateRarity(templateId);
         uint256 tokenId = _nextTokenId;
         _nextTokenId = tokenId + 1;
-        _cards[tokenId] = Card({kind: kind, templateId: templateId, rarity: rarity});
+        _cards[tokenId] = Card({kind: kind, templateId: templateId, rarity: rarity, premium: premium});
         _mint(to, tokenId);
         emit CardMinted(to, tokenId, kind, templateId, rarity);
         return tokenId;
@@ -300,8 +446,8 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         returns (address)
     {
         address from = _ownerOf(tokenId);
-        // Soulbound: minting (from == 0) is the only allowed movement.
-        if (from != address(0) && to != address(0)) revert Soulbound();
+        // Free cards soulbound; premium NFTs tradable/marketplace escrow.
+        if (from != address(0) && to != address(0) && !_cards[tokenId].premium) revert Soulbound();
         return super._update(to, tokenId, auth);
     }
 

@@ -167,7 +167,7 @@ contract TavernFCCardsClaimTest is TavernFCCardsTestBase {
             Strings.toString(uint256(tpl)),
             '"},{"trait_type":"Rarity","value":"',
             rarity,
-            '"}]}'
+            '"},{"trait_type":"Edition","value":"Free Soulbound"}]}'
         );
     }
 

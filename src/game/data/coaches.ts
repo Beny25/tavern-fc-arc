@@ -1,6 +1,6 @@
 /**
- * Coach card catalog (4 archetypes).
- * Template ids 0-3 mirror the TavernFCCards contract: 0-1 Common, 2-3 Rare.
+ * Coach card catalog (6 archetypes).
+ * Template ids 0-5 mirror the TavernFCCards contract: 0-1 Common, 2-3 Rare.
  * Each coach trades something for something, so none is universally best.
  * Matchup edges live in balance.ts.
  */
@@ -49,6 +49,22 @@ export const COACH_TEMPLATES: readonly CoachTemplate[] = Object.freeze([
     effect: fx({ press: 0.08, control: 0.04, shotChance: 0.04, concededQuality: -0.03, drain: 0.3 }),
     art: { species: 'wolf', fur: '#6f7076', belly: '#d9d7d0', tunic: '#6e1f22', trim: '#d6a84a', accessory: 'scar', expression: 'roar' },
     flavor: 'Bites first. Asks about formations later.',
+  },
+  {
+    id: 4, name: 'Golden Badger', title: 'Professor Setpiece', style: 'Possession', rarity: 'Epic',
+    passiveName: 'Clockwork Tavern', passive: 'Patient passing with sharper final balls.',
+    strengths: 'Breaks deep defenses.', weakness: 'High press can rush the plan.',
+    effect: fx({ control: 0.09, pass: 0.07, chain: 1, shotQuality: 0.04, shotChance: -0.02, drain: 0.08 }),
+    art: { species: 'badger', fur: '#55483f', belly: '#f2e7d2', tunic: '#274156', trim: '#f0d078', accessory: 'monocle', expression: 'smirk' },
+    flavor: 'Every pass arrives like a paid tab.',
+  },
+  {
+    id: 5, name: 'Lionheart Gaffer', title: 'King of the Tavern', style: 'High Press', rarity: 'Legendary',
+    passiveName: 'Roar of the Regulars', passive: 'Relentless press and brave shooting.',
+    strengths: 'Overwhelms careful teams.', weakness: 'Counter attacks find space.',
+    effect: fx({ press: 0.1, control: 0.03, shotChance: 0.04, shotQuality: 0.02, concededQuality: -0.05, drain: 0.45 }),
+    art: { species: 'lion', fur: '#c48b3c', belly: '#ffe9b8', tunic: '#5c1d24', trim: '#f6dc86', accessory: 'crown', expression: 'roar' },
+    flavor: 'The whole tavern presses when he roars.',
   },
 ] satisfies readonly CoachTemplate[])
 

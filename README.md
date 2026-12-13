@@ -19,21 +19,28 @@ Arc Studio prototype that was then audited and reworked.
   Fixed honest odds in the contract: **Common 60% · Rare 28% · Epic 10% ·
   Legendary 2%**. Every 7th consecutive day also mints a Rare coach.
   A broken streak just restarts — no punishment.
-- **Soulbound**: every card is non-transferable in the contract. Free cards
-  can never be sold or moved, so multi-wallet farming has no resale value.
+- **Soulbound free cards**: starter/daily cards are non-transferable in the
+  contract and can never be sold or moved.
   One starter + one daily card per wallet per day is the limit; this is a
   farming limit, not Sybil-proof identity.
 - **Commit-reveal**: you commit a hash of a secret, then reveal it. Rarity
   mixes your secret with the hash of the block after your commit — unknown
   when you commit — so nobody can grind a secret offline for a Legendary.
   An unrevealed pack is forfeited; there is no re-roll.
-- No token, no payments, no paid packs, no marketplace, no tavern fee.
-  Testnet only; never mainnet. Test assets have no real value.
+- **Team identity**: first-time unique team name (3–20 letters/numbers/single
+  spaces, no symbols) + one of 8 generated logo templates, saved onchain.
+- **Premium packs**: Player (outfield), GK, and Coach packs mint tradable
+  Premium NFT cartoon cards for 0.5 test USDC, same honest 60/28/10/2 odds,
+  commit-reveal and no re-roll. Reveal animation runs only after the reveal
+  transaction is final onchain.
+- **Marketplace**: Premium NFT only, 0% tavern fee, seller proceeds withdrawable.
+  Free soulbound cards are rejected by the contract.
+- Testnet only; never mainnet. Test assets have no real value.
 
 ## What is onchain, what is not
 
-- Onchain (Arc Testnet): card ownership, template, rarity, starter claim,
-  daily pack commit/reveal, streak.
+- Onchain (Arc Testnet): team name/logo, card ownership, template, rarity, premium flag, starter claim,
+  daily/premium pack commit/reveal, streak, marketplace listings/proceeds.
 - Offchain prototype (browser local storage): XP and leveling, team and
   formation, coach tactics, bot opponent, match simulation, match record.
   XP is not validated onchain and must never gate rewards.
@@ -56,9 +63,9 @@ bun run dev
 ```
 
 Wallet mode uses the public Arc Testnet deployment
-[`0xAe8a8D12f0304e48aDBf703678D2D36467eC14b3`](https://testnet.arcscan.app/address/0xAe8a8D12f0304e48aDBf703678D2D36467eC14b3)
-(soulbound + daily; deploy tx
-[`0x0a6dc2cd45a4c0788d6a12ba3c115c5b21e13bf6427681b719bb558a50323840`](https://testnet.arcscan.app/tx/0x0a6dc2cd45a4c0788d6a12ba3c115c5b21e13bf6427681b719bb558a50323840)).
+[`0xe9F11287E72584fEb9Ff6fFD399c4Cb7472d606D`](https://testnet.arcscan.app/address/0xe9F11287E72584fEb9Ff6fFD399c4Cb7472d606D)
+(v3 team + premium + marketplace; deploy tx
+[`0x78a088890c85f2beeddd8707868eee2626f4c26fda93bfd77d7873983433a81c`](https://testnet.arcscan.app/tx/0x78a088890c85f2beeddd8707868eee2626f4c26fda93bfd77d7873983433a81c)).
 `VITE_TAVERN_CARDS_ADDRESS` can override it. The older Arc Studio prototype
 contract does not have the daily pack — do not reuse it.
 
@@ -73,7 +80,7 @@ contract does not have the daily pack — do not reuse it.
 
 ## Layout
 
-- `contracts/TavernFCCards.sol` — soulbound cards + daily commit-reveal
+- `contracts/TavernFCCards.sol` — team identity, soulbound free cards, premium NFT packs, marketplace
 - `contracts/test/` — Foundry tests (claim, cards, daily, invariants)
 - `src/game/` — card data, balance, progression, battle engine
 - `src/hooks/useDailyPack.ts` — daily commit/reveal flow

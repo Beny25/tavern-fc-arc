@@ -51,10 +51,11 @@ interface Props {
   /** Small status line over the art (e.g. "Out of position"). */
   note?: string
   className?: string
+  premium?: boolean
 }
 
 export function PlayerCard({
-  template: t, rarity = t.rarity, level = 1, levelInfo, attrs = t.base, size = 'md', selected, locked, disabled, onClick, corner, note, className,
+  template: t, rarity = t.rarity, level = 1, levelInfo, attrs = t.base, size = 'md', selected, locked, disabled, onClick, corner, note, className, premium,
 }: Props) {
   const r = RARITY_STYLE[rarity]
   const Icon = POSITION_ICON[t.position]
@@ -66,7 +67,9 @@ export function PlayerCard({
       label={`${t.name}, ${rarity} ${t.position}, level ${level}`}
     >
       <div className="relative flex min-h-0 flex-[1_1_0] items-end justify-center" style={{ background: r.artBg }}>
-        <CharacterArt art={t.art} className="h-[102%] w-auto translate-y-[2%]" />
+        {premium && <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_20%,rgba(255,215,120,.35)_45%,transparent_65%)] bg-[length:220%_100%] animate-pulse" />}
+        <CharacterArt art={t.art} className="h-[102%] w-auto translate-y-[2%] drop-shadow-[0_0_12px_rgba(240,208,120,.55)]" />
+        {premium && <div className="absolute bottom-1.5 left-1.5 rounded bg-gold px-1.5 py-0.5 text-[9px] font-black tracking-wider text-ink">PREMIUM NFT</div>}
         <div className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 font-display text-[10px] font-extrabold tracking-wider text-gold-hi">
           LV {level}
         </div>

@@ -45,7 +45,7 @@ export function useOnchainRoster(address: Address | undefined, enabled: boolean)
       const exists = kind === 'player' ? getPlayerTemplate(rec.templateId) : kind === 'coach' ? getCoachTemplate(rec.templateId) : undefined
       const rarity = RARITY_BY_INDEX[rec.rarity]
       if (!kind || !exists || !rarity) return
-      out.push({ instanceId: `chain-${id.toString()}`, kind, templateId: rec.templateId, rarity, source: 'onchain', tokenId: id.toString() })
+      out.push({ instanceId: `chain-${id.toString()}`, kind, templateId: rec.templateId, rarity, source: 'onchain', tokenId: id.toString(), premium: rec.premium })
     })
     return out.sort((a, b) => Number(BigInt(a.tokenId ?? '0') - BigInt(b.tokenId ?? '0')))
   }, [cardsQ.data])

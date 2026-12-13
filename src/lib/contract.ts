@@ -11,7 +11,7 @@ export const ARC_CHAIN_ID = arcTestnet.id // 5042002
 
 const raw =
   import.meta.env.VITE_TAVERN_CARDS_ADDRESS ||
-  '0xAe8a8D12f0304e48aDBf703678D2D36467eC14b3'
+  '0xe9F11287E72584fEb9Ff6fFD399c4Cb7472d606D'
 export const CARDS_ADDRESS: Address | undefined = raw && isAddress(raw) ? raw : undefined
 
 /** RPC for reads. Defaults to the endpoint named in the project brief; falls back to the registry. */
@@ -28,7 +28,7 @@ const cardTuple = {
   components: [
     { name: 'kind', type: 'uint8' },
     { name: 'templateId', type: 'uint8' },
-    { name: 'rarity', type: 'uint8' },
+    { name: 'rarity', type: 'uint8' }, { name: 'premium', type: 'bool' },
   ],
 } as const
 
@@ -58,6 +58,23 @@ export const cardsAbi = [
       { name: 'cards', type: 'tuple[]', components: cardTuple.components },
     ],
   },
+
+  { type:'function',name:'createTeam',stateMutability:'nonpayable',inputs:[{name:'name',type:'string'},{name:'logoId',type:'uint8'}],outputs:[] },
+  { type:'function',name:'teamOf',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{name:'name',type:'string'},{name:'logoId',type:'uint8'},{name:'exists',type:'bool'}] },
+  { type:'function',name:'commitPremiumPack',stateMutability:'payable',inputs:[{name:'packType',type:'uint8'},{name:'commitment',type:'bytes32'}],outputs:[] },
+  { type:'function',name:'revealPremiumPack',stateMutability:'nonpayable',inputs:[{name:'secret',type:'bytes32'}],outputs:[{type:'uint256'}] },
+  { type:'function',name:'premiumState',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{name:'pending',type:'bool'},{name:'packType',type:'uint8'},{name:'nonce',type:'uint256'},{name:'revealDeadlineBlock',type:'uint256'}] },
+  { type:'function',name:'premiumNonce',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{type:'uint256'}] },
+  { type:'function',name:'PREMIUM_PACK_PRICE',stateMutability:'view',inputs:[],outputs:[{type:'uint256'}] },
+  { type:'function',name:'listPremium',stateMutability:'nonpayable',inputs:[{name:'tokenId',type:'uint256'},{name:'price',type:'uint256'}],outputs:[] },
+  { type:'function',name:'cancelListing',stateMutability:'nonpayable',inputs:[{name:'tokenId',type:'uint256'}],outputs:[] },
+  { type:'function',name:'buyPremium',stateMutability:'payable',inputs:[{name:'tokenId',type:'uint256'}],outputs:[] },
+  { type:'function',name:'activeListings',stateMutability:'view',inputs:[],outputs:[{name:'tokenIds',type:'uint256[]'},{name:'sellers',type:'address[]'},{name:'prices',type:'uint256[]'}] },
+  { type:'function',name:'cardOf',stateMutability:'view',inputs:[{name:'tokenId',type:'uint256'}],outputs:[{name:'card',type:'tuple',components:cardTuple.components}] },
+  { type:'function',name:'approve',stateMutability:'nonpayable',inputs:[{name:'to',type:'address'},{name:'tokenId',type:'uint256'}],outputs:[] },
+  { type:'function',name:'proceeds',stateMutability:'view',inputs:[{name:'seller',type:'address'}],outputs:[{type:'uint256'}] },
+  { type:'function',name:'withdrawProceeds',stateMutability:'nonpayable',inputs:[],outputs:[] },
+  { type:'event',name:'PremiumPackRevealed',inputs:[{name:'player',type:'address',indexed:true},{name:'packType',type:'uint8'},{name:'tokenId',type:'uint256'},{name:'rarity',type:'uint8'}] },
 ] as const
 
 export const RARITY_BY_INDEX = ['Common', 'Rare', 'Epic', 'Legendary'] as const

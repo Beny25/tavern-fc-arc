@@ -6,6 +6,7 @@ import { Logo } from '@/components/layout/AppShell'
 import { PlayerCard } from '@/components/cards/PlayerCard'
 import { PrototypeStatus } from '@/components/PrototypeStatus'
 import { DailyPackPanel } from '@/components/DailyPackPanel'
+import { V3Panels } from '@/components/V3Panels'
 import { Spinner } from '@/components/ui/bits'
 import { PLAYER_TEMPLATES } from '@/game/data/players'
 import { useMyTeam } from '@/state/useMyTeam'
@@ -44,7 +45,7 @@ export function HomeScreen() {
           <div>
             <Logo size="lg" />
             <h1 className="mt-6 text-balance font-display text-3xl font-black leading-tight text-cream sm:text-4xl">
-              Cartoon bandits. Collectible cards. <span className="gold-text">Three-a-side glory.</span>
+              Cartoon bandits. Collectible cards. <span className="gold-text">Five-a-side glory.</span>
             </h1>
             <p className="mt-3 max-w-lg text-pretty text-lg text-parchment/80">
               Build a squad of tavern rogues, pick a Coach and a formation, then watch the auto-battle unfold.
@@ -112,6 +113,7 @@ export function HomeScreen() {
         </div>
       </section>
 
+      <V3Panels />
       <DailyPackPanel />
 
       <PrototypeStatus mode={mode} />

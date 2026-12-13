@@ -1,6 +1,6 @@
 /**
- * Player card catalog (12 original characters).
- * Template ids 0-11 mirror the TavernFCCards contract: 0-5 Common, 6-8 Rare, 9-10 Epic, 11 Legendary.
+ * Player card catalog (14 original characters).
+ * Template ids 0-13 mirror the TavernFCCards contract: 0-5 Common, 6-8 Rare, 9-10 Epic, 11 Legendary.
  * Rarity and base attributes are constants. Progression never writes to this data.
  */
 import type { PlayerTemplate } from '../types'
@@ -91,6 +91,20 @@ export const PLAYER_TEMPLATES: readonly PlayerTemplate[] = deepFreeze([
     skill: { name: 'Unbroken', type: 'save', value: 0.14, description: '+14% chance to save shots.' },
     art: { species: 'lion', fur: '#c48b3c', belly: '#ecd49b', tunic: '#7a1f2a', trim: '#f6dc86', accessory: 'crown', expression: 'roar' },
     flavor: 'The crown is for show. The wall is for keeps.',
+  },
+  {
+    id: 12, name: 'Madame Hootguard', title: 'Keeper of Closing Time', position: 'Goalkeeper', rarity: 'Epic',
+    base: { spd: 52, sho: 34, pas: 66, def: 84, phy: 72 },
+    skill: { name: 'Last Orders', type: 'save', value: 0.12, description: '+12% chance to save shots.' },
+    art: { species: 'owl', fur: '#5b4636', belly: '#ead9b8', tunic: '#263d5c', trim: '#f0d078', accessory: 'cape', expression: 'sly' },
+    flavor: 'Sees every shot before the striker dreams it.',
+  },
+  {
+    id: 13, name: 'Ember Reynard', title: 'Golden Bandit', position: 'Forward', rarity: 'Legendary',
+    base: { spd: 88, sho: 90, pas: 76, def: 42, phy: 64 },
+    skill: { name: 'Robin Shot', type: 'shot', value: 0.14, description: '+14% shot accuracy.' },
+    art: { species: 'fox', fur: '#d06a2d', belly: '#ffe4b8', tunic: '#173d2c', trim: '#f6dc86', accessory: 'bandana', expression: 'grin' },
+    flavor: 'Steals goals from rich defenses, gives hope to the tavern.',
   },
 ] satisfies readonly PlayerTemplate[])
 

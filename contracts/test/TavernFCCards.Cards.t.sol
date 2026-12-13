@@ -7,8 +7,8 @@ import {TavernFCCards} from "../TavernFCCards.sol";
 contract TavernFCCardsCardsTest is TavernFCCardsTestBase {
     // ---------- template rarity helpers ----------
     function test_PlayerTemplateRarity_FullTable() public view {
-        uint8[12] memory expected = [0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 3];
-        for (uint8 i = 0; i < 12; i++) {
+        uint8[14] memory expected = [0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 2, 3];
+        for (uint8 i = 0; i < 14; i++) {
             assertEq(cards.playerTemplateRarity(i), expected[i], "player rarity");
         }
     }
@@ -18,26 +18,28 @@ contract TavernFCCardsCardsTest is TavernFCCardsTestBase {
         assertEq(cards.coachTemplateRarity(1), 0);
         assertEq(cards.coachTemplateRarity(2), 1);
         assertEq(cards.coachTemplateRarity(3), 1);
+        assertEq(cards.coachTemplateRarity(4), 2);
+        assertEq(cards.coachTemplateRarity(5), 3);
     }
 
     function test_PlayerTemplateRarity_RevertsOutOfRange() public {
-        vm.expectRevert(abi.encodeWithSelector(TavernFCCards.InvalidPlayerTemplate.selector, uint8(12)));
-        cards.playerTemplateRarity(12);
+        vm.expectRevert(abi.encodeWithSelector(TavernFCCards.InvalidPlayerTemplate.selector, uint8(14)));
+        cards.playerTemplateRarity(14);
     }
 
     function test_CoachTemplateRarity_RevertsOutOfRange() public {
-        vm.expectRevert(abi.encodeWithSelector(TavernFCCards.InvalidCoachTemplate.selector, uint8(4)));
-        cards.coachTemplateRarity(4);
+        vm.expectRevert(abi.encodeWithSelector(TavernFCCards.InvalidCoachTemplate.selector, uint8(6)));
+        cards.coachTemplateRarity(6);
     }
 
-    function testFuzz_PlayerTemplateRarity_RevertsAbove11(uint8 id) public {
-        id = uint8(bound(id, 12, 255));
+    function testFuzz_PlayerTemplateRarity_RevertsAbove13(uint8 id) public {
+        id = uint8(bound(id, 14, 255));
         vm.expectRevert(abi.encodeWithSelector(TavernFCCards.InvalidPlayerTemplate.selector, id));
         cards.playerTemplateRarity(id);
     }
 
-    function testFuzz_CoachTemplateRarity_RevertsAbove3(uint8 id) public {
-        id = uint8(bound(id, 4, 255));
+    function testFuzz_CoachTemplateRarity_RevertsAbove5(uint8 id) public {
+        id = uint8(bound(id, 6, 255));
         vm.expectRevert(abi.encodeWithSelector(TavernFCCards.InvalidCoachTemplate.selector, id));
         cards.coachTemplateRarity(id);
     }

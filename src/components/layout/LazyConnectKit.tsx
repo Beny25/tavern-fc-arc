@@ -1,9 +1,11 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { Check, Copy, LogOut, RefreshCw, Wallet } from 'lucide-react'
-import { useAccount, useBalance, useConfig, useConnections, useDisconnect } from 'wagmi'
+import { AlertTriangle, Check, Copy, LogOut, RefreshCw, RotateCcw, Wallet } from 'lucide-react'
+import { useAccount, useBalance, useConfig, useConnections, useDisconnect, useSwitchChain } from 'wagmi'
 import { ARC_CHAIN_ID } from '@/lib/contract'
 import {
   clearWalletDisconnectedMark,
+  isSuccessfulWalletConnection,
+  isWalletConnectionStale,
   markWalletDisconnected,
   purgeWalletSessionStorage,
   revokeWalletPermission,
@@ -33,7 +35,8 @@ const ConnectKitInner = lazy(async () => {
 })
 
 export function LazyConnectKit() {
-  const { address, connector, isConnected } = useAccount()
+  const { address, chainId, connector, isConnected, status } = useAccount()
+  const { switchChainAsync, isPending: switchingChain } = useSwitchChain()
   const connections = useConnections()
   const { disconnectAsync } = useDisconnect()
   const config = useConfig()
@@ -43,13 +46,41 @@ export function LazyConnectKit() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [connectingSince, setConnectingSince] = useState<number>()
+  const [now, setNow] = useState(Date.now())
+  const statusRef = useRef(status)
+  const connectingSinceRef = useRef<number>()
   const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { statusRef.current = status }, [status])
+
+  // Only a verified account on Arc Testnet clears the explicit-disconnect
+  // mark. Opening/cancelling the picker or landing on the wrong chain must
+  // not let a stale persisted session auto-reconnect on the next refresh.
+  useEffect(() => {
+    if (isSuccessfulWalletConnection(address, chainId, ARC_CHAIN_ID)) clearWalletDisconnectedMark()
+  }, [address, chainId])
+
+  useEffect(() => {
+    if (status === 'connecting' || status === 'reconnecting') {
+      if (!connectingSinceRef.current) {
+        connectingSinceRef.current = Date.now()
+        setConnectingSince(connectingSinceRef.current)
+      }
+      const timer = window.setInterval(() => setNow(Date.now()), 1_000)
+      return () => window.clearInterval(timer)
+    }
+    connectingSinceRef.current = undefined
+    setConnectingSince(undefined)
+  }, [status])
 
   useEffect(() => {
     const onOpen = () => {
-      // Opening the picker is an explicit user action, so a future successful
-      // connection may reconnect normally again.
-      clearWalletDisconnectedMark()
+      // Do not clear the disconnect mark here: the picker may be cancelled,
+      // fail, or connect on the wrong chain. It clears on verified success.
+      // Also avoid stacking a picker on top of a live reconnect attempt.
+      if ((statusRef.current === 'connecting' || statusRef.current === 'reconnecting')
+        && !isWalletConnectionStale(statusRef.current, connectingSinceRef.current, Date.now())) return
       setLoad(true)
       setOpenSignal((n) => n + 1)
     }
@@ -93,6 +124,10 @@ export function LazyConnectKit() {
       // answers, then remove every persisted session that could resurrect it.
       config.setState((state) => ({ ...state, connections: new Map(), current: null, status: 'disconnected' }))
       purgeWalletSessionStorage()
+      // wagmi persistence can rewrite its key asynchronously after setState;
+      // purge once more so the stale session cannot resurrect on refresh.
+      window.setTimeout(purgeWalletSessionStorage, 350)
+      setLoad(false)
       setMenuOpen(false)
       setBusy(false)
       if (openPickerAfter) window.setTimeout(openWallet, 50)
@@ -119,7 +154,23 @@ export function LazyConnectKit() {
             <p className="mt-1 text-xs text-cream/65">
               {balance.data ? `${Number(balance.data.formatted).toLocaleString(undefined, { maximumFractionDigits: 4 })} test USDC · Arc Testnet` : 'Arc Testnet'}
             </p>
+            {chainId !== ARC_CHAIN_ID && (
+              <p className="mt-2 flex gap-1.5 text-xs leading-relaxed text-amber-200">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                Wrong network. Switch to Arc Testnet (5042002) to finish connecting.
+              </p>
+            )}
             <div className="mt-3 grid gap-2">
+              {chainId !== ARC_CHAIN_ID && (
+                <button
+                  type="button"
+                  disabled={busy || switchingChain}
+                  className="btn-gold flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-left text-xs disabled:opacity-60"
+                  onClick={() => void switchChainAsync({ chainId: ARC_CHAIN_ID }).catch(() => undefined)}
+                >
+                  <RefreshCw size={15} /> {switchingChain ? 'Switching…' : 'Switch to Arc Testnet'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-ghost flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-left text-xs"
@@ -150,6 +201,23 @@ export function LazyConnectKit() {
               </button>
             </div>
           </div>
+        )}
+      </div>
+    )
+  }
+
+  if (status === 'connecting' || status === 'reconnecting') {
+    const stale = isWalletConnectionStale(status, connectingSince, now)
+    return (
+      <div className="flex items-center gap-1.5">
+        <button type="button" disabled={!stale} onClick={() => void forceDisconnect(true)} className="btn-gold flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs disabled:opacity-70">
+          {stale ? <RotateCcw size={15} /> : <RefreshCw size={15} className="animate-spin" />}
+          <span>{stale ? 'Reset connection' : status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}</span>
+        </button>
+        {stale && (
+          <button type="button" disabled={busy} onClick={() => void forceDisconnect(false)} className="btn-ghost flex min-h-[44px] items-center rounded-lg px-2.5 text-xs disabled:opacity-60">
+            Reset
+          </button>
         )}
       </div>
     )

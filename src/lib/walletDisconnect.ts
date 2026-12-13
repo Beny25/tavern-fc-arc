@@ -9,7 +9,41 @@ const WALLET_STORAGE_PATTERNS = [
   /^@walletconnect\//i,
   /^WALLETCONNECT_/,
   /^rk-(?:recent|wallet)/i,
+  /^(?:ck|connectkit)[-_:]/i,
+  /^(?:@appkit|appkit|w3m|web3modal)(?:[-_:/]|$)/i,
 ]
+
+export const WALLET_CONNECT_TIMEOUT_MS = 20_000
+
+export function normalizeChainId(chainId: unknown): number | undefined {
+  if (typeof chainId === 'number' && Number.isFinite(chainId)) return chainId
+  if (typeof chainId === 'bigint') return Number(chainId)
+  if (typeof chainId === 'string') {
+    const parsed = chainId.startsWith('0x') ? Number.parseInt(chainId, 16) : Number(chainId)
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+  return undefined
+}
+
+/** A connection only counts as successful on Arc Testnet with an account. */
+export function isSuccessfulWalletConnection(
+  address: string | undefined,
+  chainId: unknown,
+  expectedChainId: number,
+): boolean {
+  return Boolean(address) && normalizeChainId(chainId) === expectedChainId
+}
+
+export function isWalletConnectionStale(
+  status: string,
+  startedAt: number | undefined,
+  now: number,
+  timeoutMs = WALLET_CONNECT_TIMEOUT_MS,
+): boolean {
+  return (status === 'connecting' || status === 'reconnecting')
+    && startedAt !== undefined
+    && now - startedAt >= timeoutMs
+}
 
 export function isWalletStorageKey(key: string): boolean {
   if (key === WALLET_DISCONNECTED_KEY) return false

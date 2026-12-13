@@ -71,7 +71,7 @@ export function PremiumPackCarousel({packs,priceLabel,disabled,busy,onOpen}:{pac
  </div>
 }
 
-export function V3Panels(){
+export function V3Panels({section='all'}:{section?:'all'|'packs'|'marketplace'}={}){
  const {mode,roster}=useGame(); const {address,chainId}=useAccount(); const {switchChainAsync}=useSwitchChain()
  const {writeContractAsync,data:hash,reset}=useWriteContract(); const receipt=useWaitForTransactionReceipt({hash,chainId:ARC_CHAIN_ID})
  const [error,setError]=useState<string>(); const [busy,setBusy]=useState(false)
@@ -118,7 +118,7 @@ export function V3Panels(){
  if(mode!=='wallet'||!address) return null
  const packs:PackDef[]=[{type:0,label:'Player Pack',desc:'Outfield cartoon NFT — FW, MF or DF',Icon:Sword,bg:'linear-gradient(170deg,#4a2c10,#1d1207 55%,#0a0603)',accent:'#f0d078'},{type:1,label:'GK Pack',desc:'Goalkeeper cartoon NFT — your last wall',Icon:Hand,bg:'linear-gradient(170deg,#0f3a3a,#0a1f22 55%,#05090a)',accent:'#7fe3d0'},{type:2,label:'Coach Pack',desc:'Coach cartoon NFT — tactics with trade-offs',Icon:Crown,bg:'linear-gradient(170deg,#3a1f4d,#1d1029 55%,#0a0612)',accent:'#c792ea'}]
  return <>
-  {team?.exists&&<section className="panel p-5 sm:p-6">
+  {section!=='marketplace'&&team?.exists&&<section className="panel p-5 sm:p-6">
    <h2 className="text-center font-display text-xl font-black tracking-wide text-cream">PACK STORE</h2>
    <p className="mt-1 text-center text-sm text-parchment/75">Open packs. Build your legend.</p>
    {pending?<div className="mt-4 text-center">{secret?<button disabled={busy} className="btn-gold min-h-[52px] rounded-xl px-8" onClick={()=>void send('revealPremium',()=>writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'revealPremiumPack',args:[secret],chainId:ARC_CHAIN_ID}))}>{busy?'REVEALING...':`REVEAL ${packs[pendingType??0].label.toUpperCase()}`}</button>:<p className="text-ember">Pack committed, but its secret is not on this device.</p>}</div>
@@ -127,13 +127,16 @@ export function V3Panels(){
    {error&&<div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
   </section>}
 
-  {team?.exists&&<section className="panel p-5 sm:p-6">
+  {section==='marketplace'&&!team&&<section className="panel p-5 text-center text-parchment/70 sm:p-6">Reading your team from Arc Testnet…</section>}
+  {section==='marketplace'&&team&&!team.exists&&<section className="panel p-5 text-center sm:p-6"><h2 className="font-display text-lg font-extrabold text-cream">Create your team first</h2><p className="mt-1 text-sm text-parchment/75">The premium marketplace opens after your onchain team exists. Use the Create team button in the header.</p></section>}
+  {section!=='packs'&&team?.exists&&<section className="panel p-5 sm:p-6">
    <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-cream"><ShoppingBag className="text-gold-hi"/> Premium Marketplace</h2>
    <p className="mt-1 text-sm text-parchment/75">Premium NFT only. Free soulbound cards cannot be listed. Tavern fee 0%.</p>
    {premiumOwned.length>0&&<div className="mt-4 flex flex-wrap gap-2"><select value={listToken} onChange={e=>setListToken(e.target.value)} className="rounded-lg bg-black/60 px-3 py-2 text-cream"><option value="">Choose premium card</option>{premiumOwned.map(c=><option key={c.tokenId} value={c.tokenId}>#{c.tokenId} {c.kind==='player'?PLAYER_TEMPLATES[c.templateId].name:COACH_TEMPLATES[c.templateId].name} · {c.rarity}</option>)}</select><input value={listPrice} onChange={e=>setListPrice(e.target.value)} inputMode="decimal" className="w-28 rounded-lg bg-black/60 px-3 py-2 text-cream" aria-label="Price test USDC"/><button disabled={!listToken||busy} className="btn-gold rounded-lg px-5" onClick={()=>void send('list',()=>writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'listPremium',args:[BigInt(listToken),parseEther(listPrice)],chainId:ARC_CHAIN_ID}))}>List</button></div>}
    {proceedsQ.data!==undefined&&proceedsQ.data>0n&&<button className="btn-ghost mt-3 rounded-lg px-4 py-2" disabled={busy} onClick={()=>void send('withdraw',()=>writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'withdrawProceeds',chainId:ARC_CHAIN_ID}))}>Withdraw {formatEther(proceedsQ.data)} test USDC</button>}
    <div className="mt-4 grid gap-3 sm:grid-cols-3">{listingIds.map((id,i)=>{const rec=listingCardsQ.data?.[i]?.result as {kind:number;templateId:number;rarity:number}|undefined;const seller=listingsQ.data![1][i];const price=listingsQ.data![2][i];const mine=seller.toLowerCase()===address.toLowerCase();return <div key={id.toString()} className="panel-inner p-3">{rec&&(rec.kind===0?<PlayerCard template={PLAYER_TEMPLATES[rec.templateId]} rarity={RARITY_BY_INDEX[rec.rarity]} premium size="sm"/>:<CoachCard template={COACH_TEMPLATES[rec.templateId]} rarity={RARITY_BY_INDEX[rec.rarity]} premium size="sm"/>)}<div className="mt-2 text-sm text-parchment/75">#{id.toString()} · {formatEther(price)} test USDC</div><button disabled={busy} className="btn-gold mt-2 w-full rounded-lg py-2" onClick={()=>void send(mine?'cancel':'buy',()=>mine?writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'cancelListing',args:[id],chainId:ARC_CHAIN_ID}):writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'buyPremium',args:[id],value:price,chainId:ARC_CHAIN_ID}))}>{mine?'Cancel listing':'Buy'}</button></div>})}</div>
    {listingIds.length===0&&<p className="mt-3 text-sm text-parchment/60">No premium cards listed yet.</p>}
+   {error&&<div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
   </section>}
 
   {revealCard&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="dialog" aria-label="Premium reveal">

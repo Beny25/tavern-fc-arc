@@ -7,6 +7,7 @@ import { HomeScreen } from '@/components/screens/HomeScreen'
 const ResultsScreen = lazy(() => import('@/components/screens/ResultsScreen').then(m => ({ default: m.ResultsScreen })))
 const StarterPackScreen = lazy(() => import('@/components/screens/StarterPackScreen').then(m => ({ default: m.StarterPackScreen })))
 const TeamBuilderScreen = lazy(() => import('@/components/screens/TeamBuilderScreen').then(m => ({ default: m.TeamBuilderScreen })))
+const MarketplaceScreen = lazy(() => import('@/components/screens/MarketplaceScreen').then(m => ({ default: m.MarketplaceScreen })))
 import { GameProvider, useGame, type View } from '@/state/GameContext'
 
 const SCREENS: Record<View, ComponentType> = {
@@ -16,6 +17,7 @@ const SCREENS: Record<View, ComponentType> = {
   team: TeamBuilderScreen,
   arena: ArenaScreen,
   results: ResultsScreen,
+  marketplace: MarketplaceScreen,
 }
 
 const GATED: View[] = ['collection', 'team', 'arena']

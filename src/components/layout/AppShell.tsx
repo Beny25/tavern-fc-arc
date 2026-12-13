@@ -1,14 +1,15 @@
-import { Home, Library, Shield, Swords, Users } from 'lucide-react'
+import { Home, Library, Shield, ShoppingBag, Swords, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useGame, type View } from '@/state/GameContext'
 import { cn } from '@/lib/cn'
-import { TeamFaucet, WalletButton } from './WalletButton'
+import { HeaderTeamFaucet, WalletButton } from './WalletButton'
 
 const NAV: { view: View; label: string; icon: typeof Home }[] = [
   { view: 'home', label: 'Home', icon: Home },
   { view: 'collection', label: 'Collection', icon: Library },
-  { view: 'team', label: 'Team Builder', icon: Users },
-  { view: 'arena', label: 'Battle Arena', icon: Swords },
+  { view: 'team', label: 'Team', icon: Users },
+  { view: 'arena', label: 'Arena', icon: Swords },
+  { view: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
 ]
 
 export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
@@ -17,7 +18,7 @@ export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
       <div className={cn('flex items-center justify-center rounded-lg border border-gold/60 bg-gradient-to-b from-bark to-coal', size === 'lg' ? 'h-12 w-12' : 'h-9 w-9')}>
         <Shield className="text-gold-hi" size={size === 'lg' ? 26 : 19} />
       </div>
-      <div className="leading-none">
+      <div className={cn('leading-none', size === 'md' && 'hidden min-[560px]:block')}>
         <div className={cn('gold-text font-display font-black tracking-[0.14em]', size === 'lg' ? 'text-3xl' : 'text-xl')}>TAVERN FC</div>
         <div className="mt-1 font-display text-[10px] font-bold tracking-[0.3em] text-parchment/60">ARC EDITION</div>
       </div>
@@ -36,10 +37,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button type="button" onClick={() => navigate('home')} aria-label="Tavern FC home" className="min-h-[44px] shrink-0">
               <Logo />
             </button>
-            {mode === 'wallet' ? <WalletButton /> : <span className="shrink-0 rounded-lg border border-ember/50 px-3 py-2 text-xs font-bold text-ember">DEMO</span>}
+            <div className="flex min-w-0 items-center gap-1.5">
+              {mode === 'wallet' ? <><HeaderTeamFaucet /><WalletButton /></> : <span className="shrink-0 rounded-lg border border-ember/50 px-3 py-2 text-xs font-bold text-ember">DEMO</span>}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-          <nav aria-label="Main" className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          <nav aria-label="Main" className="no-scrollbar -mx-1 flex min-w-0 gap-1 overflow-x-auto scroll-smooth px-1 py-0.5 [touch-action:pan-x_pan-y]">
             {NAV.map(({ view: v, label, icon: Icon }) => (
               <button
                 key={v}
@@ -56,8 +58,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             ))}
           </nav>
-          {mode === 'wallet' && <TeamFaucet />}
-          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>

@@ -9,7 +9,7 @@ import { DEMO_STARTER, useOnchainRoster, type Roster } from '@/hooks/useRoster'
 import { CARDS_ADDRESS } from '@/lib/contract'
 import { MODE_KEY, loadProgress, saveProgress, type Progress } from './storage'
 
-export type View = 'home' | 'collection' | 'starter' | 'team' | 'arena' | 'results'
+export type View = 'home' | 'collection' | 'starter' | 'team' | 'arena' | 'results' | 'marketplace'
 export type Mode = 'wallet' | 'demo'
 
 export interface FinishedMatch {

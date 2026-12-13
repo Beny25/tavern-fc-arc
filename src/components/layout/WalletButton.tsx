@@ -29,21 +29,20 @@ export function WalletButton() {
   )
 }
 
-/** Team chip + faucet — tidy pair on the nav row, under the wallet. */
-export function TeamFaucet() {
+/** Team chip + small faucet icon — beside the wallet in the header, never in the nav row. */
+export function HeaderTeamFaucet() {
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
+    <div className="flex min-w-0 items-center gap-1.5">
       <TeamIdentity />
       <a
         href="https://faucet.circle.com"
         target="_blank"
         rel="noopener noreferrer"
-        className="btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs"
+        title="Get testnet faucet"
+        className="btn-ghost flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
         aria-label="Get Arc Testnet USDC from the official Circle faucet"
       >
-        <Droplets size={14} className="text-gold-hi" />
-        <span className="hidden min-[420px]:inline">Get testnet faucet</span>
-        <span className="min-[420px]:hidden">Faucet</span>
+        <Droplets size={16} className="text-gold-hi" />
       </a>
     </div>
   )

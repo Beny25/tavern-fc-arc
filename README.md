@@ -136,7 +136,10 @@ team/Arena/ghost/upgrade, free soulbound core only; deploy tx
 [`0x89269874f739403f00b3887b9172afc09419bc9665a56baac72190b374e8da15`](https://testnet.arcscan.app/tx/0x89269874f739403f00b3887b9172afc09419bc9665a56baac72190b374e8da15)).
 `VITE_TAVERN_CARDS_ADDRESS` can override it. This is a fresh contract:
 v5 cards, team names, listings and points do **not** carry over — claim the starter
-pack and create your team again on v6. Do not point the UI at the v5/v4/v3 or the
+pack and create your team again on v6. The UI detects a v5 team read-only and
+prefills the same name + logo for one-tap restore; points/record cannot migrate
+(v6 has no import function), so future upgrades need a proxy or migration
+contract instead of another fresh deploy. Do not point the UI at the v5/v4/v3 or the
 older Arc Studio prototype contract.
 
 ### Scripts

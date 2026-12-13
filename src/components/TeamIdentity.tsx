@@ -5,7 +5,7 @@ import { useAccount, useReadContract, useSwitchChain, useWaitForTransactionRecei
 import { TEAM_LOGOS, TeamLogo } from '@/components/TeamLogo'
 import { ErrorNote, Spinner } from '@/components/ui/bits'
 import { friendlyError } from '@/hooks/useStarterClaim'
-import { ARC_CHAIN_ID, CARDS_ADDRESS, cardsAbi } from '@/lib/contract'
+import { ARC_CHAIN_ID, CARDS_ADDRESS, LEGACY_CARDS_ADDRESS, cardsAbi } from '@/lib/contract'
 import { isValidTeamName, normalizeTeamName } from '@/lib/teamName'
 
 const dismissKey=(a:string)=>`tavernfc.team-popup-dismissed.${a.toLowerCase()}`
@@ -27,6 +27,12 @@ export function TeamIdentity(){
  const enabled=isConnected&&!!address&&!!CARDS_ADDRESS
  const teamQ=useReadContract({address:CARDS_ADDRESS,abi:cardsAbi,functionName:'teamOf',args:address?[address]:undefined,chainId:ARC_CHAIN_ID,query:{enabled}})
  const team=teamQ.data?{name:teamQ.data[0],logoId:teamQ.data[1],exists:teamQ.data[2]}:undefined
+ // v6 is a fresh contract (no proxy/migration), so a v5 team's name/logo do
+ // not carry over. Detect it read-only and offer restoring the same identity.
+ const legacyQ=useReadContract({address:LEGACY_CARDS_ADDRESS,abi:cardsAbi,functionName:'teamOf',args:address?[address]:undefined,chainId:ARC_CHAIN_ID,query:{enabled:enabled&&team!==undefined&&!team.exists}})
+ const legacyTeam=legacyQ.data?.[2]?{name:legacyQ.data[0],logoId:legacyQ.data[1]}:undefined
+ const prefilled=useRef<string>()
+ useEffect(()=>{if(!legacyTeam||!address||prefilled.current===address)return;prefilled.current=address;setName(legacyTeam.name);setLogoId(legacyTeam.logoId)},[legacyTeam,address]) // eslint-disable-line react-hooks/exhaustive-deps
  const cleanName=useMemo(()=>normalizeTeamName(name),[name])
  const validName=isValidTeamName(cleanName)
  // Live availability check against the same lowercase hash the contract uses.
@@ -88,6 +94,7 @@ export function TeamIdentity(){
     </div>
     <div className="min-h-0 overflow-y-auto overscroll-contain pr-0.5 [touch-action:pan-y]">
      <p className="mt-1 text-[13px] leading-snug text-parchment/75 sm:text-sm">One team per wallet, saved onchain. Name 3–20 characters, letters, numbers and single spaces only. No symbols. Unique.</p>
+     {legacyTeam&&<p className="mt-2 rounded-xl border border-gold/40 bg-gold/10 p-3 text-[13px] leading-snug text-cream">Contract upgraded to v6 — your old team <b>{legacyTeam.name}</b> was found on v5 and prefilled below. One tap restores the same name + logo here; then claim the starter pack again. Old points/record stay on v5 (testnet, no value).</p>}
      <input value={name} onChange={e=>{setName(e.target.value);setError(undefined)}} maxLength={24} placeholder="Bandit FC" autoComplete="off" className="mt-3 min-h-[48px] w-full rounded-xl border border-gold/30 bg-black/50 px-4 py-2.5 text-base text-cream outline-none"/>
      <div className="mt-1 text-right text-xs text-parchment/50">{cleanName.length}/20</div>
      <div className="mt-1 grid grid-cols-4 justify-items-center gap-2">{TEAM_LOGOS.map((l,i)=><button key={l.name} type="button" title={l.name} aria-label={l.name} aria-pressed={logoId===i} onClick={()=>setLogoId(i)} className={`min-h-[52px] min-w-[52px] rounded-2xl p-1 ${logoId===i?'ring-2 ring-gold-hi':'opacity-70'}`}><TeamLogo logoId={i} size={44}/></button>)}</div>
@@ -95,7 +102,7 @@ export function TeamIdentity(){
     </div>
     <div className="shrink-0 pt-3">
      <p aria-live="polite" className={`mb-2 text-center text-[13px] leading-snug ${nameTaken||(!validName&&name.length>0)?'text-red-300':'text-parchment/70'}`}>{status}</p>
-     <button disabled={!canCreate} className="btn-gold flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl px-8" onClick={()=>void create()}>{busy?<><Spinner className="h-5 w-5"/> CREATING…</>:'CREATE TEAM'}</button>
+     <button disabled={!canCreate} className="btn-gold flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl px-8" onClick={()=>void create()}>{busy?<><Spinner className="h-5 w-5"/> CREATING…</>:legacyTeam?'RESTORE MY TEAM':'CREATE TEAM'}</button>
      <button type="button" onClick={dismiss} className="mt-1 min-h-[42px] w-full text-sm text-parchment/65 hover:text-cream">Later — remind me</button>
     </div>
    </div>

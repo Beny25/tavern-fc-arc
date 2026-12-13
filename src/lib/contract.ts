@@ -13,6 +13,8 @@ const raw =
   import.meta.env.VITE_TAVERN_CARDS_ADDRESS ||
   '0x0a0741e57d6059d88a01141bab77e065136638c8'
 export const CARDS_ADDRESS: Address | undefined = raw && isAddress(raw) ? raw : undefined
+/** Previous v5 deployment, read-only: lets the UI offer one-click team restore after the v6 upgrade. */
+export const LEGACY_CARDS_ADDRESS: Address = '0x3a67bea89b998b83ddd6667eee13f8c6859bf9a0'
 
 /** v6 deployment transaction (Arc Testnet); env can override for display. */
 export const CARDS_DEPLOY_TX: string =

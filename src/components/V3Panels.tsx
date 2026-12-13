@@ -14,27 +14,13 @@ import { friendlyError } from '@/hooks/useStarterClaim'
 import { ARC_CHAIN_ID, CARDS_ADDRESS, RARITY_BY_INDEX, cardsAbi } from '@/lib/contract'
 import { useGame } from '@/state/GameContext'
 
-const LOGOS = [
-  { name:'Golden Shield', bg:'#7a1f2a', fg:'#f6dc86', Icon:Shield },
-  { name:'Bandit Crown', bg:'#173d2c', fg:'#f0d078', Icon:Crown },
-  { name:'Tavern Sword', bg:'#263d5c', fg:'#ffe4b8', Icon:Sword },
-  { name:'Keeper Glove', bg:'#5c2d12', fg:'#ffd166', Icon:Hand },
-  { name:'Trophy Mug', bg:'#3b2a5c', fg:'#f6dc86', Icon:Trophy },
-  { name:'Emerald Spark', bg:'#0f4c4c', fg:'#a7f3d0', Icon:Sparkles },
-  { name:'Crimson Shield', bg:'#8a3324', fg:'#fff1c2', Icon:Shield },
-  { name:'Midnight Crown', bg:'#111827', fg:'#c4b5fd', Icon:Crown },
-]
-export function TeamLogo({logoId,size=54}:{logoId:number;size?:number}) {
-  const l=LOGOS[logoId]??LOGOS[0]; const Icon=l.Icon
-  return <div aria-label={l.name} className="flex shrink-0 items-center justify-center border-2 shadow-lg" style={{width:size,height:size,background:`linear-gradient(145deg,${l.bg},#120b06)`,borderColor:l.fg,borderRadius:'18% 18% 42% 42%',color:l.fg}}><Icon size={size*.52}/></div>
-}
 function secretHex():Hex { const b=new Uint8Array(32);crypto.getRandomValues(b);return `0x${[...b].map(x=>x.toString(16).padStart(2,'0')).join('')}` as Hex }
 const premiumKey=(a:string,nonce:bigint)=>`tavernfc.premium-secret.${a.toLowerCase()}.${nonce}`
 
 export function V3Panels(){
  const {mode,roster}=useGame(); const {address,chainId}=useAccount(); const {switchChainAsync}=useSwitchChain()
  const {writeContractAsync,data:hash,reset}=useWriteContract(); const receipt=useWaitForTransactionReceipt({hash,chainId:ARC_CHAIN_ID})
- const [name,setName]=useState(''); const [logoId,setLogoId]=useState(0); const [error,setError]=useState<string>(); const [busy,setBusy]=useState(false)
+ const [error,setError]=useState<string>(); const [busy,setBusy]=useState(false)
  const [action,setAction]=useState<string>(); const [revealCard,setRevealCard]=useState<OwnedCard>(); const [stage,setStage]=useState(0)
  const [listToken,setListToken]=useState(''); const [listPrice,setListPrice]=useState('1')
  const handled=useRef<string>()
@@ -50,7 +36,6 @@ export function V3Panels(){
  const team=teamQ.data?{name:teamQ.data[0],logoId:teamQ.data[1],exists:teamQ.data[2]}:undefined
  const pending=premiumQ.data?.[0]; const pendingType=premiumQ.data?.[1]; const pendingNonce=premiumQ.data?.[2]
  const secret=address&&pending&&pendingNonce!==undefined?localStorage.getItem(premiumKey(address,pendingNonce)) as Hex|null:undefined
- const validName=/^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/.test(name)&&name.length>=3&&name.length<=20
  const premiumOwned=useMemo(()=>roster.cards.filter(c=>c.premium&&c.tokenId),[roster.cards])
 
  async function send(label:string,fn:()=>Promise<unknown>){
@@ -79,17 +64,6 @@ export function V3Panels(){
  if(mode!=='wallet'||!address) return null
  const packs=[{type:0,label:'Player Pack',desc:'Outfield cartoon NFT',Icon:Sword},{type:1,label:'GK Pack',desc:'Goalkeeper cartoon NFT',Icon:Hand},{type:2,label:'Coach Pack',desc:'Coach cartoon NFT',Icon:Crown}]
  return <>
-  <section className="panel p-5 sm:p-6">
-   <h2 className="font-display text-lg font-extrabold text-cream">Your Tavern Team</h2>
-   {team?.exists?<div className="mt-3 flex items-center gap-4"><TeamLogo logoId={team.logoId} size={64}/><div><div className="font-display text-2xl font-black text-gold-hi">{team.name}</div><div className="text-sm text-parchment/70">Unique name + logo saved onchain.</div></div></div>
-   :<div className="mt-3 space-y-4"><p className="text-sm text-parchment/75">Create your team first. Name 3–20 characters, letters, numbers and single spaces only. No symbols. Unique onchain.</p>
-    <input value={name} onChange={e=>setName(e.target.value)} maxLength={20} placeholder="Bandit FC" className="w-full rounded-xl border border-gold/30 bg-black/50 px-4 py-3 text-cream outline-none"/>
-    <div className="flex flex-wrap gap-3">{LOGOS.map((l,i)=><button key={l.name} type="button" title={l.name} onClick={()=>setLogoId(i)} className={`rounded-2xl p-1 ${logoId===i?'ring-2 ring-gold-hi':'opacity-70'}`}><TeamLogo logoId={i}/></button>)}</div>
-    <button disabled={!validName||busy} className="btn-gold min-h-[52px] rounded-xl px-8" onClick={()=>void send('team',()=>writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'createTeam',args:[name,logoId],chainId:ARC_CHAIN_ID}))}>{busy&&action==='team'?<Spinner className="h-5 w-5"/>:'CREATE TEAM'}</button>
-   </div>}
-   {error&&<div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
-  </section>
-
   {team?.exists&&<section className="panel p-5 sm:p-6">
    <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-cream"><Sparkles className="text-gold-hi"/> Premium Packs</h2>
    <p className="mt-1 text-sm text-parchment/75">Tradable Premium NFT cartoon cards. Honest odds: Common 60% · Rare 28% · Epic 10% · Legendary 2%. Commit-reveal, no re-roll. Price {priceQ.data?formatEther(priceQ.data):'0.5'} test USDC + gas. Unrevealed packs are forfeited.</p>

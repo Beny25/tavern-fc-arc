@@ -1,0 +1,48 @@
+# Tavern FC: Arc Edition
+
+> Built with Arc Studio - money-powered apps in minutes
+
+Project memory for future agents and humans.
+
+## What This App Does
+
+5v5 auto-battle (1 GK, 1 DF, 2 MF, 1 FW + coach) football card game with a medieval tavern look. Cards (12 players, 4 coaches) are SOULBOUND ERC-721s on Arc Testnet; starter pack (6 Common players + 2 Common coaches) once per wallet, plus a free daily commit-reveal pack (odds 60/28/10/2, day-7 streak Rare coach). XP, levels, formations, coach tactics and the match simulation are offchain (browser localStorage). A labeled demo mode exists for users without a wallet.
+
+## Tech Stack
+
+- Frontend: React 18, Vite, TypeScript, Tailwind CSS, framer-motion
+- Web3: wagmi v2, viem v2, ConnectKit (injected + WalletConnect/Reown via VITE_WALLETCONNECT_PROJECT_ID)
+- Contracts: Solidity 0.8.28 + Foundry. Source `contracts/TavernFCCards.sol`, tests `contracts/test/*.t.sol`.
+- Chain: Arc Testnet (5042002). Never mainnet.
+
+## Deployed contracts (Arc Testnet)
+
+- Current soulbound+daily contract: NOT deployed yet. Deploy
+  `contracts/TavernFCCards.sol`, then set `VITE_TAVERN_CARDS_ADDRESS` in
+  `.env` (never hardcode in source). The old Arc Studio prototype contract
+  has no daily pack and transferable cards — do not point the UI at it.
+
+## Key Files
+
+- `src/game/types.ts`, `balance.ts`, `data/players.ts`, `data/coaches.ts`: game data and ALL balance numbers.
+- `src/game/engine/simulate.ts`: pure seeded match simulation. `src/game/progression.ts`, `rewards.ts`: levels and XP.
+- `src/state/GameContext.tsx`: app state (mode, roster, progress, navigation). `src/state/storage.ts`: localStorage.
+- `src/hooks/useRoster.ts`, `useStarterClaim.ts`: onchain reads and the claim transaction.
+- `src/lib/contract.ts`: ABI subset and addresses.
+- `tests/game.test.ts` (`bun run test:game`), `scripts/balance-sim.ts` (`bun run balance`).
+
+## Rules for this project
+
+- Rarity and base attributes are constants. Progression only stores XP per card; attributes derive from base + level. AI/code must never alter rarity or base stats.
+- Contract template ids and rarities must mirror `src/game/data/*` (players 0-5 Common, 6-8 Rare, 9-10 Epic, 11 Legendary; coaches 0-1 Common, 2-3 Rare).
+- Never present offchain or demo data as onchain. Keep the prototype-status panel accurate.
+- Keep contract behavior in sync with UI copy: soulbound cards, starter once per wallet, daily odds 60/28/10/2 commit-reveal, no re-roll.
+
+## Share links
+
+- Starter apps already ship `getShareBase`, `buildShareLink` and `installShareSync` in `src/lib/share.ts`; import them instead of rewriting them.
+- Keep shareable state in the URL path or query, not in the `#fragment`.
+- Never put a secret (private key, claim secret, seed phrase, session token, API key) in the URL path or query, encoded or not. A bearer claim secret goes only in the `#fragment` appended to the share link and is read from `location.hash` on load.
+- Build every link a user copies or sends with `buildShareLink()` from `src/lib/share.ts`.
+- Keep the `installShareSync()` call in `src/main.tsx` when editing it.
+- Navigate inside the app with relative links.

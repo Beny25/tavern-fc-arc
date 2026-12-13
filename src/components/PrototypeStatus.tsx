@@ -1,0 +1,60 @@
+import { Check, ExternalLink, HardDrive } from 'lucide-react'
+import { CARDS_ADDRESS, CHAIN_NAME, addressUrl, txUrl } from '@/lib/contract'
+
+const ONCHAIN = [
+  'Player Card and Coach Card ownership',
+  'Unique card IDs',
+  'Fixed starter pack, once per wallet (soulbound)',
+  'Free daily soulbound pack, commit-reveal, fixed odds 60/28/10/2',
+  'Card rarity, fixed at mint',
+]
+const OFFCHAIN = [
+  'XP and leveling (saved in this browser)',
+  'Team, formation and coach tactics',
+  'Bot opponent and auto-battle simulation',
+  'Commentary, stats and match record',
+]
+
+export function PrototypeStatus({ mode }: { mode: 'wallet' | 'demo' }) {
+  const deployTx = import.meta.env.VITE_TAVERN_CARDS_DEPLOY_TX
+  return (
+    <section className="panel p-5 sm:p-6" aria-labelledby="proto-status">
+      <h2 id="proto-status" className="font-display text-lg font-extrabold tracking-wide text-cream">Prototype status</h2>
+      <p className="mt-1 text-sm text-parchment/70">What is real onchain, and what is still mocked. Test assets only.</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="panel-inner p-4">
+          <div className="mb-2 flex items-center gap-2 font-display text-xs font-extrabold tracking-widest text-moss">
+            <Check size={14} /> ONCHAIN ({CHAIN_NAME.toUpperCase()})
+          </div>
+          <ul className="space-y-1.5 text-sm text-parchment/85">
+            {ONCHAIN.map((t) => <li key={t}>{t}</li>)}
+          </ul>
+          {mode === 'demo' && <p className="mt-2 text-xs font-bold text-ember">Demo mode does not use the contract.</p>}
+        </div>
+        <div className="panel-inner p-4">
+          <div className="mb-2 flex items-center gap-2 font-display text-xs font-extrabold tracking-widest text-ember">
+            <HardDrive size={14} /> OFFCHAIN / MOCKED
+          </div>
+          <ul className="space-y-1.5 text-sm text-parchment/85">
+            {OFFCHAIN.map((t) => <li key={t}>{t}</li>)}
+          </ul>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        {CARDS_ADDRESS ? (
+          <a className="inline-flex min-h-[32px] items-center gap-1.5 text-gold-hi underline-offset-2 hover:underline" href={addressUrl(CARDS_ADDRESS)} target="_blank" rel="noopener noreferrer">
+            Cards contract <span className="font-mono text-xs">{CARDS_ADDRESS.slice(0, 8)}...{CARDS_ADDRESS.slice(-6)}</span> <ExternalLink size={13} />
+          </a>
+        ) : (
+          <span className="text-ember">Contract address is not configured (VITE_TAVERN_CARDS_ADDRESS).</span>
+        )}
+        {deployTx && (
+          <a className="inline-flex min-h-[32px] items-center gap-1.5 text-gold-hi underline-offset-2 hover:underline" href={txUrl(deployTx)} target="_blank" rel="noopener noreferrer">
+            Deployment transaction <ExternalLink size={13} />
+          </a>
+        )}
+      </div>
+      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound by design: no marketplace, no resale. Future work: onchain XP anchoring and PvP.</p>
+    </section>
+  )
+}

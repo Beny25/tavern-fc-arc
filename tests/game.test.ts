@@ -1,0 +1,165 @@
+/**
+ * Game logic tests: `bun test src/game`
+ * Covers the offchain loop: starter roster -> team -> auto battle -> rewards -> progression.
+ */
+import { describe, expect, test } from 'bun:test'
+import { FORMATIONS, RARITY_MAX_LEVEL } from '../src/game/balance'
+import { COACH_TEMPLATES } from '../src/game/data/coaches'
+import { PLAYER_TEMPLATES } from '../src/game/data/players'
+import { simulateMatch } from '../src/game/engine/simulate'
+import { levelInfo, attributesAtLevel, totalXpForMaxLevel, coachEffectAtLevel } from '../src/game/progression'
+import { computeRewards } from '../src/game/rewards'
+import { assignSlots, buildBotTeam, buildTeam, coachSnapshot, playerSnapshot } from '../src/game/teams'
+import type { Rarity } from '../src/game/types'
+
+const starterTeam = (formation: '1-1-2-1' | '1-1-2-1-attack' = '1-1-2-1', coach = 0) =>
+  buildTeam('You', [5, 4, 2, 3, 0].map((i) => playerSnapshot(`p${i}`, PLAYER_TEMPLATES[i], 1)), coachSnapshot('c', coach, 1), formation)
+
+describe('catalog', () => {
+  test('12 players and 4 coaches with contract-matching rarities', () => {
+    expect(PLAYER_TEMPLATES).toHaveLength(12)
+    expect(COACH_TEMPLATES).toHaveLength(4)
+    const r: Rarity[] = PLAYER_TEMPLATES.map((p) => p.rarity)
+    expect(r.slice(0, 6).every((x) => x === 'Common')).toBe(true)
+    expect(r.slice(6, 9).every((x) => x === 'Rare')).toBe(true)
+    expect(r.slice(9, 11).every((x) => x === 'Epic')).toBe(true)
+    expect(r[11]).toBe('Legendary')
+    expect(COACH_TEMPLATES.map((c) => c.rarity)).toEqual(['Common', 'Common', 'Rare', 'Rare'])
+    expect(COACH_TEMPLATES.map((c) => c.style)).toEqual(['Counter Attack', 'Defensive Wall', 'Possession', 'High Press'])
+  })
+  test('starter pack fields a legal 5v5: 1 GK, 1 defender, 2 midfielders, 2 forwards', () => {
+    const pos = PLAYER_TEMPLATES.slice(0, 6).map((p) => p.position)
+    expect(pos.filter((p) => p === 'Forward')).toHaveLength(2)
+    expect(pos.filter((p) => p === 'Midfielder')).toHaveLength(2)
+    expect(pos.filter((p) => p === 'Defender')).toHaveLength(1)
+    expect(pos.filter((p) => p === 'Goalkeeper')).toHaveLength(1)
+  })
+})
+
+describe('progression', () => {
+  test('max levels by rarity: 10 / 15 / 20 / 25', () => {
+    expect(RARITY_MAX_LEVEL).toEqual({ Common: 10, Rare: 15, Epic: 20, Legendary: 25 })
+    for (const r of Object.keys(RARITY_MAX_LEVEL) as Rarity[]) {
+      expect(levelInfo(10 ** 9, r).level).toBe(RARITY_MAX_LEVEL[r])
+      expect(levelInfo(totalXpForMaxLevel(r), r).maxed).toBe(true)
+    }
+  })
+  test('levels never exceed the cap and attributes stay bounded', () => {
+    for (const t of PLAYER_TEMPLATES) {
+      const max = attributesAtLevel(t, 999)
+      for (const k of Object.keys(max) as (keyof typeof max)[]) {
+        expect(max[k]).toBeLessThanOrEqual(99)
+        expect(max[k]).toBeGreaterThanOrEqual(t.base[k])
+      }
+    }
+  })
+  test('base data is never mutated by progression', () => {
+    const before = JSON.stringify(PLAYER_TEMPLATES)
+    for (const t of PLAYER_TEMPLATES) attributesAtLevel(t, 10)
+    for (const c of COACH_TEMPLATES) coachEffectAtLevel(c, 10)
+    expect(JSON.stringify(PLAYER_TEMPLATES)).toBe(before)
+    expect(Object.isFrozen(PLAYER_TEMPLATES)).toBe(true)
+  })
+  test('coach effects strengthen with level', () => {
+    const a = coachEffectAtLevel(COACH_TEMPLATES[0], 1).counterShot
+    const b = coachEffectAtLevel(COACH_TEMPLATES[0], 10).counterShot
+    expect(b).toBeGreaterThan(a)
+  })
+})
+
+describe('team building', () => {
+  test('slots are filled by natural position', () => {
+    const snaps = [0, 3, 5, 2, 4].map((i) => playerSnapshot(`p${i}`, PLAYER_TEMPLATES[i], 1))
+    expect(assignSlots(snaps, '1-1-2-1').map((p) => p.position)).toEqual(['Goalkeeper', 'Defender', 'Midfielder', 'Midfielder', 'Forward'])
+  })
+  test('every formation is 1 GK, 1 DF, 2 MF, 1 FW', () => {
+    for (const f of Object.values(FORMATIONS)) expect(f.slots).toEqual(['GK', 'DEF', 'MID', 'MID', 'FWD'])
+    expect(buildBotTeam(7, 1).players.map((p) => p.position)).toEqual(['Goalkeeper', 'Defender', 'Midfielder', 'Midfielder', 'Forward'])
+  })
+})
+
+describe('auto battle', () => {
+  test('is deterministic per seed and well formed', () => {
+    const bot = buildBotTeam(7, 1)
+    const a = simulateMatch(starterTeam(), bot, 123)
+    const b = simulateMatch(starterTeam(), bot, 123)
+    expect(a.events.map((e) => e.text)).toEqual(b.events.map((e) => e.text))
+    expect(a.score).toEqual(b.score)
+    expect(a.events[0].type).toBe('kickoff')
+    expect(a.events.at(-1)?.type).toBe('fulltime')
+    expect(a.events.some((e) => e.type === 'halftime')).toBe(true)
+    expect(a.score.home + a.score.away).toBe(a.events.filter((e) => e.type === 'goal').length)
+    expect(a.stats.home.possession + a.stats.away.possession).toBe(100)
+  })
+  test('goal rate is sensible and results vary', () => {
+    let goals = 0
+    const outcomes = new Set<string>()
+    for (let s = 1; s <= 200; s++) {
+      const r = simulateMatch(starterTeam('1-1-2-1-attack', 3), buildBotTeam(s, 1), s)
+      goals += r.score.home + r.score.away
+      outcomes.add(r.winner)
+    }
+    expect(goals / 200).toBeGreaterThan(1.5)
+    expect(goals / 200).toBeLessThan(7)
+    expect(outcomes.size).toBe(3)
+  })
+  test('stronger levels help but do not guarantee wins', () => {
+    const strong = buildTeam('S', [5, 4, 2, 3, 0].map((i) => playerSnapshot(`p${i}`, PLAYER_TEMPLATES[i], 10)), coachSnapshot('c', 0, 10), '1-1-2-1')
+    const weak = buildTeam('W', [5, 4, 2, 3, 0].map((i) => playerSnapshot(`w${i}`, PLAYER_TEMPLATES[i], 1)), coachSnapshot('d', 0, 1), '1-1-2-1')
+    let w = 0
+    let l = 0
+    for (let s = 1; s <= 300; s++) {
+      const r = simulateMatch(strong, weak, s)
+      if (r.winner === 'home') w++
+      if (r.winner === 'away') l++
+    }
+    expect(w).toBeGreaterThan(l)
+    expect(l).toBeGreaterThan(0)
+  })
+  test('no coach dominates every matchup', () => {
+    const rates = COACH_TEMPLATES.map((a) => {
+      let wins = 0
+      for (const b of COACH_TEMPLATES) {
+        if (a.id === b.id) continue
+        for (let s = 1; s <= 150; s++) {
+          const r = simulateMatch(starterTeam('1-1-2-1', a.id), buildTeam('X', [5, 4, 2, 3, 0].map((i) => playerSnapshot(`x${i}`, PLAYER_TEMPLATES[i], 1)), coachSnapshot('k', b.id, 1), '1-1-2-1'), s)
+          if (r.winner === 'home') wins++
+        }
+      }
+      return wins / (150 * 3)
+    })
+    for (const r of rates) {
+      expect(r).toBeGreaterThan(0.25)
+      expect(r).toBeLessThan(0.6)
+    }
+  })
+})
+
+describe('rewards', () => {
+  test('XP is granted for a completed match, win bonus on wins, rarity untouched', () => {
+    const team = starterTeam()
+    const bot = buildBotTeam(3, 1)
+    let win = simulateMatch(team, bot, 1)
+    for (let s = 2; s < 400 && win.winner !== 'home'; s++) win = simulateMatch(team, bot, s)
+    const entries = [...team.players.map((p) => ({ instanceId: p.id, kind: 'player' as const, templateId: Number(p.id.slice(1)), rarity: 'Common' as Rarity, xpBefore: 0 })),
+      { instanceId: 'c', kind: 'coach' as const, templateId: 0, rarity: 'Common' as Rarity, xpBefore: 0 }]
+    const res = computeRewards(win, entries)
+    expect(res.outcome).toBe('win')
+    expect(res.rewards.every((r) => r.xpGained >= 65)).toBe(true)
+    expect(res.rewards.every((r) => r.rarity === 'Common')).toBe(true)
+    const loss = computeRewards({ ...win, winner: 'away' }, entries)
+    expect(loss.rewards[0].xpGained).toBeLessThan(res.rewards[0].xpGained)
+    expect(loss.rewards[0].xpGained).toBeGreaterThan(0)
+  })
+  test('XP accumulates across matches into level-ups, capped by rarity', () => {
+    const team = starterTeam()
+    const bot = buildBotTeam(5, 1)
+    const m = simulateMatch(team, bot, 9)
+    let xp = 0
+    for (let i = 0; i < 60; i++) {
+      xp = computeRewards(m, [{ instanceId: 'p0', kind: 'player', templateId: 0, rarity: 'Common', xpBefore: xp }]).rewards[0].xpAfter
+    }
+    expect(levelInfo(xp, 'Common').level).toBe(10)
+    expect(levelInfo(xp, 'Common').maxed).toBe(true)
+  })
+})

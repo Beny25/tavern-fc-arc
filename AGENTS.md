@@ -17,10 +17,12 @@ Project memory for future agents and humans.
 
 ## Deployed contracts (Arc Testnet)
 
-- Current soulbound+daily contract: NOT deployed yet. Deploy
-  `contracts/TavernFCCards.sol`, then set `VITE_TAVERN_CARDS_ADDRESS` in
-  `.env` (never hardcode in source). The old Arc Studio prototype contract
-  has no daily pack and transferable cards — do not point the UI at it.
+- Current soulbound+daily contract:
+  `0xAe8a8D12f0304e48aDBf703678D2D36467eC14b3` (public fallback in
+  `src/lib/contract.ts`; `VITE_TAVERN_CARDS_ADDRESS` can override). Deploy tx
+  `0x0a6dc2cd45a4c0788d6a12ba3c115c5b21e13bf6427681b719bb558a50323840`.
+  The old Arc Studio prototype contract has no daily pack and transferable
+  cards — do not point the UI at it.
 
 ## Key Files
 

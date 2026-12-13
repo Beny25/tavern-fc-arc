@@ -1,6 +1,7 @@
 /**
  * TavernFCCards: the Arc Testnet contract for card ownership.
- * Address comes from .env (VITE_TAVERN_CARDS_ADDRESS). XP, levels and battles are NOT onchain.
+ * Public Arc Testnet deployment below; VITE_TAVERN_CARDS_ADDRESS can override it.
+ * XP, levels and battles are NOT onchain.
  */
 import { isAddress, type Address } from 'viem'
 import { arcTestnet } from 'viem/chains'
@@ -8,7 +9,9 @@ import { buildAddressExplorerUrl, buildTxExplorerUrl, requireChain } from '@/onc
 
 export const ARC_CHAIN_ID = arcTestnet.id // 5042002
 
-const raw = import.meta.env.VITE_TAVERN_CARDS_ADDRESS
+const raw =
+  import.meta.env.VITE_TAVERN_CARDS_ADDRESS ||
+  '0xAe8a8D12f0304e48aDBf703678D2D36467eC14b3'
 export const CARDS_ADDRESS: Address | undefined = raw && isAddress(raw) ? raw : undefined
 
 /** RPC for reads. Defaults to the endpoint named in the project brief; falls back to the registry. */

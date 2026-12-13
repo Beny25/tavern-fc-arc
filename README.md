@@ -55,9 +55,12 @@ cp .env.example .env   # fill public values; see comments in the file
 bun run dev
 ```
 
-The wallet mode needs `VITE_TAVERN_CARDS_ADDRESS` pointing at a deployment
-of the current `contracts/TavernFCCards.sol` (soulbound + daily). The older
-Arc Studio prototype contract does not have the daily pack — do not reuse it.
+Wallet mode uses the public Arc Testnet deployment
+[`0xAe8a8D12f0304e48aDBf703678D2D36467eC14b3`](https://testnet.arcscan.app/address/0xAe8a8D12f0304e48aDBf703678D2D36467eC14b3)
+(soulbound + daily; deploy tx
+[`0x0a6dc2cd45a4c0788d6a12ba3c115c5b21e13bf6427681b719bb558a50323840`](https://testnet.arcscan.app/tx/0x0a6dc2cd45a4c0788d6a12ba3c115c5b21e13bf6427681b719bb558a50323840)).
+`VITE_TAVERN_CARDS_ADDRESS` can override it. The older Arc Studio prototype
+contract does not have the daily pack — do not reuse it.
 
 ### Scripts
 

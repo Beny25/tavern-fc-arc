@@ -12,6 +12,12 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('starterpackalreadyclaimed') || msg.includes('already claimed')) return 'This wallet has already claimed its starter pack.'
   if (msg.includes('chain') && msg.includes('switch')) return 'Could not switch to Arc Testnet. Switch networks in your wallet and try again.'
   if (msg.includes('network') || msg.includes('timeout') || msg.includes('fetch')) return 'Network issue. Check your connection and retry.'
+  if (msg.includes('revealtooearly')) return 'Too early to reveal — wait a few seconds, then reveal.'
+  if (msg.includes('revealwindowexpired')) return 'Reveal window expired. That pack is forfeited; commit again today.'
+  if (msg.includes('dailypackalreadycommittedtoday')) return 'A daily pack is already committed today. Check status, then reveal it.'
+  if (msg.includes('nopendingdailypack')) return 'No committed daily pack found. Commit first, then reveal.'
+  if (msg.includes('badsecret')) return 'Secret does not match this pack. Reveal on the device that committed.'
+  if (msg.includes('starterpackrequired')) return 'Claim the starter pack first, then the daily pack unlocks.'
   if (msg.includes('reverted')) return 'The transaction reverted onchain. Nothing was claimed.'
   return 'Something went wrong. Please try again.'
 }

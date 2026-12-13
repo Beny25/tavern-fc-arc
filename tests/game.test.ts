@@ -176,3 +176,21 @@ describe('team name normalization', () => {
     expect(isValidTeamName(normalizeTeamName('FC'))).toBe(false)
   })
 })
+
+import { isExpiredPending, isValidDailySecret, pickDailySecret } from '../src/lib/daily'
+describe('daily pack recovery', () => {
+  const secret = `0x${'ab'.repeat(32)}` as const
+  test('valid secret is reused, never overwritten by a retry', () => {
+    expect(isValidDailySecret(secret)).toBe(true)
+    expect(pickDailySecret(secret, () => `0x${'cd'.repeat(32)}`)).toBe(secret)
+    expect(pickDailySecret('garbage', () => secret)).toBe(secret)
+    expect(pickDailySecret(null, () => secret)).toBe(secret)
+    expect(isValidDailySecret('0x1234')).toBe(false)
+  })
+  test('expired pending from an earlier day can commit again', () => {
+    expect(isExpiredPending({ pending: true, commitDay: 10n, canCommitToday: true }, 11n)).toBe(true)
+    expect(isExpiredPending({ pending: true, commitDay: 11n, canCommitToday: false }, 11n)).toBe(false)
+    expect(isExpiredPending({ pending: true, commitDay: 10n, canCommitToday: false }, 11n)).toBe(false)
+    expect(isExpiredPending(undefined, 11n)).toBe(false)
+  })
+})

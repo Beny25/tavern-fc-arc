@@ -7,6 +7,7 @@ import {
 } from 'wagmi'
 import { ErrorNote, Spinner } from '@/components/ui/bits'
 import { TeamLogo } from '@/components/TeamLogo'
+import { GhostPitch } from '@/components/arena/GhostPitch'
 import { COACH_TEMPLATES } from '@/game/data/coaches'
 import { PLAYER_TEMPLATES } from '@/game/data/players'
 import { computeBattleRounds, deriveBattleSeed, type BattleOutcome } from '@/game/battle'
@@ -173,7 +174,7 @@ export function GhostArena() {
   useEffect(() => {
     if (!playing || !outcome) return
     if (shownRounds >= outcome.rounds.length) { setPlaying(false); setShowResult(true); return }
-    const t = setTimeout(() => setShownRounds((n) => n + 1), 1150)
+    const t = setTimeout(() => setShownRounds((n) => n + 1), 2300)
     return () => clearTimeout(t)
   }, [playing, shownRounds, outcome])
   useEffect(() => {
@@ -339,6 +340,8 @@ export function GhostArena() {
                     <p className="flex items-center gap-2"><Spinner /> Deriving the battle seed from the future block hash…</p>
                   ) : (
                     <>
+                      <GhostPitch outcome={outcome} homeTemplates={[...battle.challengerTemplates]} awayTemplates={[...battle.defenderTemplates]}
+                        homeName="Your Tavern" awayName={defenderName || 'Ghosts'} shownRounds={shownRounds} playing={playing} />
                       <div className="rounded-lg bg-black/40 px-4 py-3 text-center">
                         <div className="font-display text-3xl font-black text-cream">
                           {shownRounds === 0 ? '– : –' : `${outcome.rounds[shownRounds - 1].homeScore} : ${outcome.rounds[shownRounds - 1].awayScore}`}

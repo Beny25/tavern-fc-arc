@@ -264,3 +264,38 @@ describe('battle commentary', () => {
     expect(battleCommentary(outcome, [5, 4, 2, 3, 0], [5, 4, 2, 3, 1], 'Bandit FC', 'Crooked Crow')).toEqual(lines)
   })
 })
+
+import { pitchFrame } from '../src/game/pitchReplay'
+describe('pitch replay animation frames', () => {
+  const seed = '0x1111111111111111111111111111111111111111111111111111111111111111' as const
+  const outcome = computeBattleRounds(seed,
+    { players: [5, 4, 2, 3, 0], coachTemplate: 0, formation: 0 },
+    { players: [5, 4, 2, 3, 1], coachTemplate: 1, formation: 1 })
+  test('10 tokens move, ball passes then shoots, deterministic', () => {
+    for (let r = 0; r < 10; r++) {
+      const frames = [0, 1, 2, 3].map((s) => pitchFrame(outcome, r, s))
+      expect(frames[0].tokens).toHaveLength(10)
+      expect(pitchFrame(outcome, r, 2)).toEqual(frames[2])
+      // Ball travels during the attack and players shift position.
+      const ballPath = new Set(frames.map((f) => `${f.ball.x.toFixed(1)},${f.ball.y.toFixed(1)}`))
+      expect(ballPath.size).toBeGreaterThan(2)
+      const moved = frames[3].tokens.some((t, i) => Math.abs(t.x - frames[0].tokens[i].x) > 1)
+      expect(moved).toBe(true)
+      for (const f of frames) for (const t of f.tokens) {
+        expect(t.x).toBeGreaterThanOrEqual(4); expect(t.x).toBeLessThanOrEqual(96)
+        expect(t.y).toBeGreaterThanOrEqual(10); expect(t.y).toBeLessThanOrEqual(90)
+      }
+    }
+  })
+  test('goal rounds end in the goal mouth, non-goal rounds saved/blocked', () => {
+    outcome.rounds.forEach((round, r) => {
+      const end = pitchFrame(outcome, r, 3)
+      if (round.homeGoal || round.awayGoal) {
+        expect(end.action).toBe('goal')
+        expect(end.ball.x === 97.5 || end.ball.x === 2.5).toBe(true)
+      } else {
+        expect(['save', 'block']).toContain(end.action)
+      }
+    })
+  })
+})

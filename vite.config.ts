@@ -4,7 +4,7 @@ import path from 'path'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
 export default defineConfig({
-  plugins: [react(), nodePolyfills()],
+  plugins: [react(), nodePolyfills({ protocolImports: false, globals: { Buffer: true, global: true, process: true } })],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

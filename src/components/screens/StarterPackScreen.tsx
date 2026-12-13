@@ -1,4 +1,4 @@
-import { useModal } from 'connectkit'
+import { openWallet } from '@/components/layout/LazyConnectKit'
 import { motion } from 'framer-motion'
 import { CheckCircle2, ExternalLink, Gift, Lock } from 'lucide-react'
 import { useCallback, useState } from 'react'
@@ -26,7 +26,6 @@ const PHASE_TEXT: Record<ClaimPhase, string> = {
 export function StarterPackScreen() {
   const { mode, roster, navigate, claimDemoStarter } = useGame()
   const { isConnected } = useAccount()
-  const { setOpen } = useModal()
   const [justOpened, setJustOpened] = useState(false)
   const [demoOpening, setDemoOpening] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -57,7 +56,7 @@ export function StarterPackScreen() {
         <div className="panel mx-auto flex max-w-lg flex-col items-center gap-4 p-8 text-center">
           <Lock className="text-gold-hi" size={30} />
           <p className="text-parchment/80">The starter pack is minted to your wallet as test cards on {CHAIN_NAME}. Connect a wallet to continue.</p>
-          <button type="button" className="btn-gold min-h-[48px] rounded-lg px-8" onClick={() => setOpen(true)}>CONNECT WALLET</button>
+          <button type="button" className="btn-gold min-h-[48px] rounded-lg px-8" onClick={() => openWallet()}>CONNECT WALLET</button>
         </div>
       </div>
     )

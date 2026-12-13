@@ -7,12 +7,9 @@
  * it. The site's domain must be in that Reown project's allowed domains.
  */
 import { http, createConfig } from 'wagmi'
-import { arcTestnet } from 'viem/chains'
+import { arcTestnet } from './lib/arcChain'
 import { injected, walletConnect } from 'wagmi/connectors'
 import { ARC_RPC_URL } from './lib/contract'
-import { registerChain } from './tracing'
-
-registerChain(arcTestnet.id, ARC_RPC_URL)
 
 // Public Reown project id (not a secret), shared with GenLayer Tavern FC.
 const DEFAULT_WC_PROJECT_ID = '5194488ab401df6dd9c95f1e360d29b4'
@@ -21,6 +18,7 @@ export const WALLET_CONNECT_ENABLED = Boolean(projectId)
 
 export const config = createConfig({
   chains: [arcTestnet],
+  pollingInterval: 15_000,
   connectors: [
     injected(),
     ...(projectId

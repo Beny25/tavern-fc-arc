@@ -1,4 +1,4 @@
-import { useModal } from 'connectkit'
+import { openWallet } from '@/components/layout/LazyConnectKit'
 import { Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useAccount } from 'wagmi'
@@ -10,7 +10,6 @@ import { EmptyState, ErrorNote, Spinner } from './ui/bits'
 export function RosterGate({ children }: { children: ReactNode }) {
   const { mode, roster } = useGame()
   const { isConnected } = useAccount()
-  const { setOpen } = useModal()
   if (mode === 'demo') return <>{children}</>
 
   if (!isConnected) {
@@ -18,7 +17,7 @@ export function RosterGate({ children }: { children: ReactNode }) {
       <EmptyState
         icon={<Wallet size={34} />} title="Connect your wallet"
         body={`Your cards are test NFTs on ${CHAIN_NAME}. Connect a wallet to see them, or try demo mode from the home screen.`}
-        action={<button type="button" className="btn-gold min-h-[48px] rounded-lg px-6" onClick={() => setOpen(true)}>CONNECT WALLET</button>}
+        action={<button type="button" className="btn-gold min-h-[48px] rounded-lg px-6" onClick={() => openWallet()}>CONNECT WALLET</button>}
       />
     )
   }

@@ -1,15 +1,15 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { Suspense, lazy, type ComponentType } from 'react'
 import { AppShell } from '@/components/layout/AppShell'
 import { RosterGate } from '@/components/RosterGate'
-import { ArenaScreen } from '@/components/screens/ArenaScreen'
-import { CollectionScreen } from '@/components/screens/CollectionScreen'
+const ArenaScreen = lazy(() => import('@/components/screens/ArenaScreen').then(m => ({ default: m.ArenaScreen })))
+const CollectionScreen = lazy(() => import('@/components/screens/CollectionScreen').then(m => ({ default: m.CollectionScreen })))
 import { HomeScreen } from '@/components/screens/HomeScreen'
-import { ResultsScreen } from '@/components/screens/ResultsScreen'
-import { StarterPackScreen } from '@/components/screens/StarterPackScreen'
-import { TeamBuilderScreen } from '@/components/screens/TeamBuilderScreen'
+const ResultsScreen = lazy(() => import('@/components/screens/ResultsScreen').then(m => ({ default: m.ResultsScreen })))
+const StarterPackScreen = lazy(() => import('@/components/screens/StarterPackScreen').then(m => ({ default: m.StarterPackScreen })))
+const TeamBuilderScreen = lazy(() => import('@/components/screens/TeamBuilderScreen').then(m => ({ default: m.TeamBuilderScreen })))
 import { GameProvider, useGame, type View } from '@/state/GameContext'
 
-const SCREENS: Record<View, () => JSX.Element> = {
+const SCREENS: Record<View, ComponentType> = {
   home: HomeScreen,
   collection: CollectionScreen,
   starter: StarterPackScreen,
@@ -23,14 +23,10 @@ const GATED: View[] = ['collection', 'team', 'arena']
 function Screens() {
   const { view, mode } = useGame()
   const Screen = SCREENS[view]
-  const body = GATED.includes(view) ? <RosterGate><Screen /></RosterGate> : <Screen />
+  const body = <Suspense fallback={<div className="panel p-6 text-center text-parchment/70">Loading…</div>}>{GATED.includes(view) ? <RosterGate><Screen /></RosterGate> : <Screen />}</Suspense>
   return (
     <AppShell>
-      <AnimatePresence mode="wait">
-        <motion.div key={`${mode}-${view}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-          {body}
-        </motion.div>
-      </AnimatePresence>
+      <div key={`${mode}-${view}`} className="screen-enter">{body}</div>
     </AppShell>
   )
 }

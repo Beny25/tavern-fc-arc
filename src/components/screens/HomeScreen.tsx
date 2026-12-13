@@ -1,12 +1,12 @@
-import { useModal } from 'connectkit'
-import { motion } from 'framer-motion'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
+import { openWallet } from '@/components/layout/LazyConnectKit'
 import { Play, Trophy } from 'lucide-react'
 import { useAccount } from 'wagmi'
 import { Logo } from '@/components/layout/AppShell'
 import { PlayerCard } from '@/components/cards/PlayerCard'
 import { PrototypeStatus } from '@/components/PrototypeStatus'
-import { DailyPackPanel } from '@/components/DailyPackPanel'
-import { V3Panels } from '@/components/V3Panels'
+const DailyPackPanel = lazy(() => import('@/components/DailyPackPanel').then(m => ({ default: m.DailyPackPanel })))
+const V3Panels = lazy(() => import('@/components/V3Panels').then(m => ({ default: m.V3Panels })))
 import { Spinner } from '@/components/ui/bits'
 import { PLAYER_TEMPLATES } from '@/game/data/players'
 import { useMyTeam } from '@/state/useMyTeam'
@@ -19,10 +19,22 @@ const SHOWCASE = [
   { id: 6, rot: 9, x: 18 },
 ]
 
+function LazyOnVisible({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || show) return
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setShow(true); io.disconnect() } }, { rootMargin: '240px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [show])
+  return <div ref={ref}>{show ? <Suspense fallback={null}>{children}</Suspense> : null}</div>
+}
+
 export function HomeScreen() {
   const { mode, setMode, roster, navigate, progress, manager, resetDemo } = useGame()
   const { isConnected } = useAccount()
-  const { setOpen } = useModal()
   const { complete } = useMyTeam()
   const needsWallet = mode === 'wallet' && !isConnected
   const loading = mode === 'wallet' && isConnected && (roster.status === 'loading' || roster.status === 'idle')
@@ -30,7 +42,7 @@ export function HomeScreen() {
   const games = rec.wins + rec.draws + rec.losses
 
   const next = needsWallet
-    ? { label: 'Connect wallet', hint: 'Connect a wallet on Arc Testnet to claim your starter pack.', go: () => setOpen(true) }
+    ? { label: 'Connect wallet', hint: 'Connect a wallet on Arc Testnet to claim your starter pack.', go: () => openWallet() }
     : !roster.claimed
       ? { label: 'Claim starter pack', hint: 'You start with 6 Common players (incl. a GK) and 2 coaches.', go: () => navigate('starter') }
       : !complete
@@ -52,16 +64,15 @@ export function HomeScreen() {
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-4">
-              <motion.button
+              <button
                 type="button"
                 onClick={next.go}
-                whileTap={{ scale: 0.97 }}
                 disabled={loading || (roster.status === 'no-contract' && mode === 'wallet')}
                 className="btn-gold flex min-h-[60px] items-center gap-3 rounded-xl px-10 text-xl animate-pulseGold"
               >
                 {loading ? <Spinner className="h-[22px] w-[22px]" /> : <Play size={22} fill="currentColor" />}
                 PLAY
-              </motion.button>
+              </button>
               <div className="text-sm text-parchment/75">
                 <div className="font-bold text-gold-hi">{loading ? 'Reading your cards from Arc Testnet...' : next.label}</div>
                 <div>{next.hint}</div>
@@ -95,16 +106,9 @@ export function HomeScreen() {
 
           <div className="relative mx-auto flex h-[340px] w-full max-w-[460px] items-center justify-center" aria-hidden>
             {SHOWCASE.map(({ id, rot, x }, i) => (
-              <motion.div
-                key={id}
-                initial={{ opacity: 0, y: 40, rotate: 0 }}
-                animate={{ opacity: 1, y: 0, rotate: rot }}
-                transition={{ delay: 0.15 * i, type: 'spring', stiffness: 160, damping: 18 }}
-                className="absolute"
-                style={{ left: `calc(50% - 94px + ${x * 3.4}px)`, zIndex: i === 1 ? 2 : 1 }}
-              >
+              <div key={id} className="absolute screen-enter" style={{ left: `calc(50% - 94px + ${x * 3.4}px)`, zIndex: i === 1 ? 2 : 1, transform: `rotate(${rot}deg)`, animationDelay: `${0.15 * i}s` }}>
                 <PlayerCard template={PLAYER_TEMPLATES[id]} size="md" />
-              </motion.div>
+              </div>
             ))}
             <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-gold/30 bg-black/70 px-3 py-1 text-[11px] font-bold tracking-widest text-parchment/70">
               RARE+ CARDS: FREE DAILY PACK
@@ -113,8 +117,8 @@ export function HomeScreen() {
         </div>
       </section>
 
-      <V3Panels />
-      <DailyPackPanel />
+      <LazyOnVisible><V3Panels /></LazyOnVisible>
+      <LazyOnVisible><DailyPackPanel /></LazyOnVisible>
 
       <PrototypeStatus mode={mode} />
 

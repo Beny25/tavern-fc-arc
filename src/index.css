@@ -126,3 +126,13 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+@media (pointer: coarse) {
+  .tavern-bg { background-attachment: scroll; }
+  header { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .animate-flicker, .animate-pulseGold, .animate-shimmer, .animate-pulse { animation: none !important; }
+  .panel { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+}
+
+@keyframes screen-enter { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+.screen-enter { animation: screen-enter .18s ease-out both; }

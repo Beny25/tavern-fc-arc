@@ -4,10 +4,8 @@
  * XP, levels and battles are NOT onchain.
  */
 import { isAddress, type Address } from 'viem'
-import { arcTestnet } from 'viem/chains'
-import { buildAddressExplorerUrl, buildTxExplorerUrl, requireChain } from '@/onchain-facts'
 
-export const ARC_CHAIN_ID = arcTestnet.id // 5042002
+export const ARC_CHAIN_ID = 5042002
 
 const raw =
   import.meta.env.VITE_TAVERN_CARDS_ADDRESS ||
@@ -16,12 +14,12 @@ export const CARDS_ADDRESS: Address | undefined = raw && isAddress(raw) ? raw : 
 
 /** RPC for reads. Defaults to the endpoint named in the project brief; falls back to the registry. */
 export const ARC_RPC_URL: string =
-  (import.meta.env.VITE_ARC_TESTNET_RPC_URL) || requireChain(ARC_CHAIN_ID).rpcUrls[0]
+  (import.meta.env.VITE_ARC_TESTNET_RPC_URL) || 'https://rpc.testnet.arc.io'
 
-export const CHAIN_NAME = requireChain(ARC_CHAIN_ID).name
+export const CHAIN_NAME = 'Arc Testnet'
 
-export const addressUrl = (a: string) => buildAddressExplorerUrl(ARC_CHAIN_ID, a)
-export const txUrl = (h: string) => buildTxExplorerUrl(ARC_CHAIN_ID, h)
+export const addressUrl = (a: string) => `https://testnet.arcscan.app/address/${a}`
+export const txUrl = (h: string) => `https://testnet.arcscan.app/tx/${h}`
 
 const cardTuple = {
   type: 'tuple',

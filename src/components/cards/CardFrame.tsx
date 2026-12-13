@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { Lock } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
@@ -30,7 +29,7 @@ interface Props {
 export function CardFrame({ rarity, size, selected, locked, disabled, onClick, label, children, className }: Props) {
   const r = RARITY_STYLE[rarity]
   const interactive = !!onClick && !disabled
-  const Tag = onClick ? motion.button : motion.div
+  const Tag = onClick ? 'button' : 'div'
   return (
     <Tag
       type={onClick ? 'button' : undefined}
@@ -38,11 +37,8 @@ export function CardFrame({ rarity, size, selected, locked, disabled, onClick, l
       disabled={onClick ? disabled : undefined}
       aria-label={label}
       aria-pressed={onClick && selected !== undefined ? selected : undefined}
-      whileHover={interactive ? { y: -6, scale: 1.03 } : undefined}
-      whileTap={interactive ? { scale: 0.98 } : undefined}
-      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
       className={cn(
-        'relative aspect-[5/7] shrink-0 rounded-[14px] p-[4px] text-left shadow-card select-none',
+        'relative aspect-[5/7] shrink-0 rounded-[14px] p-[4px] text-left shadow-card select-none transition-transform duration-150 hover:-translate-y-1 active:scale-[0.98]',
         SIZE_CLASS[size],
         onClick && 'cursor-pointer',
         disabled && 'cursor-not-allowed opacity-50',

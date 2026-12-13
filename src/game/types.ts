@@ -89,6 +89,8 @@ export interface OwnedCard {
   /** Onchain token id (decimal string). Absent for demo cards. */
   readonly tokenId?: string
   readonly premium?: boolean
+  /** Onchain player level (v5). Absent for demo/coach cards. */
+  readonly level?: number
 }
 
 /** What the match engine needs for one player. */

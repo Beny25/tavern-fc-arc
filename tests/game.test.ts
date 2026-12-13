@@ -223,6 +223,16 @@ describe('ghost battle mirror (contract computeBattleScore)', () => {
       challengerHash: seed, defenderHash: seed,
     })).not.toBe(derived)
   })
+  test('onchain levels raise thresholds (level bonus mirror)', () => {
+    const base = computeBattleRounds(seed,
+      { players: [5, 4, 2, 3, 0], coachTemplate: 0, formation: 0 },
+      { players: [5, 4, 2, 3, 1], coachTemplate: 1, formation: 1 })
+    const leveled = computeBattleRounds(seed,
+      { players: [5, 4, 2, 3, 0], levels: [10, 10, 10, 10, 10], coachTemplate: 0, formation: 0 },
+      { players: [5, 4, 2, 3, 1], levels: [1, 1, 1, 1, 1], coachTemplate: 1, formation: 1 })
+    expect(leveled.rounds[0].homeThreshold).toBeGreaterThan(base.rounds[0].homeThreshold)
+    expect(leveled.rounds[0].awayThreshold).toBeLessThan(base.rounds[0].awayThreshold)
+  })
   test('stronger ghost team wins more often over many seeds', () => {
     let wins = 0, losses = 0
     for (let i = 0; i < 100; i++) {

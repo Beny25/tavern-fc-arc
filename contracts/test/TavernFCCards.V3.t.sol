@@ -13,7 +13,7 @@ contract TavernFCCardsV3Test is TavernFCCardsTestBase {
  }
  function _premium(address who,uint8 pack) internal returns(uint256 id){
   bytes32 sec=keccak256(abi.encode(who,pack,cards.premiumNonce(who)));
-  bytes32 c=cards.premiumCommitment(who,sec,pack,cards.premiumNonce(who));
+  bytes32 c=keccak256(abi.encode(who,sec,pack,cards.premiumNonce(who)));
   vm.prank(who); cards.commitPremiumPack{value:0.5 ether}(pack,c);
   vm.roll(vm.getBlockNumber()+2); vm.prank(who); id=cards.revealPremiumPack(sec);
  }
@@ -33,7 +33,7 @@ contract TavernFCCardsV3Test is TavernFCCardsTestBase {
   uint256 before=alice.balance; vm.prank(alice); cards.withdrawProceeds(); assertEq(alice.balance,before+1 ether);
  }
  function testPremiumPendingAntiReroll() public {
-  bytes32 sec=keccak256("x"); bytes32 c=cards.premiumCommitment(alice,sec,0,0);
+  bytes32 sec=keccak256("x"); bytes32 c=keccak256(abi.encode(alice,sec,uint8(0),uint256(0)));
   vm.prank(alice); cards.commitPremiumPack{value:0.5 ether}(0,c);
   vm.prank(alice); vm.expectRevert(TavernFCCards.PremiumPackPending.selector); cards.commitPremiumPack{value:0.5 ether}(1,c);
  }

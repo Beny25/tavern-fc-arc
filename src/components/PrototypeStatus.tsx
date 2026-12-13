@@ -10,9 +10,10 @@ const ONCHAIN = [
   'Premium-only marketplace, 0% tavern fee',
   'Card rarity, fixed at mint',
   'Ghost-team snapshots + async battle results (contract recomputes the score; fake results revert)',
+  'Soulbound battle points (win ⭐10, draw ⭐3, loss 0 — loser pays nothing) + onchain player levels',
 ]
 const OFFCHAIN = [
-  'XP and leveling (saved in this browser)',
+  'Coach XP and leveling (saved in this browser; player levels are onchain)',
   'Team selection, formation and coach tactics (until saved as a ghost snapshot)',
   'English battle commentary playback (optional browser voice + synthesized crowd; result still contract-verified)',
   'Battle round playback (deterministic replay from the onchain seed)',
@@ -58,7 +59,7 @@ export function PrototypeStatus({ mode }: { mode: 'wallet' | 'demo' }) {
           </a>
         )}
       </div>
-      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound; only Premium NFT cards can be traded. Ghost battles are async PvC against frozen snapshots, not live PvP. Future work: onchain XP anchoring.</p>
+      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound; only Premium NFT cards can be traded. Ghost battles are async PvC against frozen snapshots, not live PvP. Points cannot be transferred, sold or wagered; they only upgrade player levels.</p>
     </section>
   )
 }

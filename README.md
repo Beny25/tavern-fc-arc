@@ -37,7 +37,31 @@ Arc Studio prototype that was then audited and reworked.
   Free soulbound cards are rejected by the contract.
 - Testnet only; never mainnet. Test assets have no real value.
 
-## Ghost Arena — async PvC battles (v4)
+## How it works
+
+1. **Connect** an injected wallet or WalletConnect (Reown) on mobile. The header
+   shows your team name; tap it for address (copy icon), test USDC balance,
+   soulbound points and Disconnect. After disconnecting, Connect Wallet shows
+   the wallet picker again.
+2. **Create your team** (unique name + logo, onchain) and claim the free
+   soulbound starter pack. Come back daily for the free daily pack.
+3. **Build a legal five** (1 GK, 1 DF, 2 MF, 1 FW + coach) and save it as a
+   ghost team snapshot onchain.
+4. **Battle a ghost**: choose an opponent ghost → commit onchain → kick off
+   the offchain replay with English commentary → confirm the final result
+   onchain. The contract recomputes the score; a fake result reverts.
+5. **Earn soulbound points**: win = ⭐10, draw = ⭐3 each, loss = 0 and the
+   loser pays nothing. There is no stake and no wager — this is not gambling.
+   Points have no transfer function: they cannot be sold, moved or bet.
+   Anti-farm: the same pair earns points once per UTC day, capped at ⭐30/day
+   per player; forfeits award no points.
+6. **Upgrade players**: spend points in a player card's detail view to raise
+   its onchain level (cost ⭐10 × current level; max level by rarity
+   10/15/20/25). Each level adds +1 to every stat in battle scoring
+   (cap +10, stats cap 99). Re-save your ghost team so battles use the
+   new level.
+
+## Ghost Arena — async PvC battles (v5)
 
 - **Save a ghost team**: a frozen onchain snapshot of your legal five
   (1 GK, 1 DF, 2 MF, 1 FWD in natural slots) + coach + formation. The contract
@@ -53,25 +77,30 @@ Arc Studio prototype that was then audited and reworked.
   ground offline. One pending battle per challenger; abandoning it past the
   reveal window records a forfeit loss, not a free re-roll.
 - **Contract-verified result**: the score (10 chances per side) is a
-  deterministic function of the seed and the locked cards' base stats.
+  deterministic function of the seed, the locked cards' base stats and their
+  locked onchain levels.
   `revealBattle` recomputes it onchain and reverts if your claimed score
   differs, so a fake result cannot be recorded. Round playback in the UI is a
   replay of the same formula; anyone can replay a battle from its revealed
   seed + locked snapshots.
-- **Honest limits**: base stats only — offchain XP/levels never count. A
-  snapshot stays as saved until its owner re-saves, even if a premium card in
-  it is later sold. No stakes and no rewards; W/L/D record only.
+- **Soulbound points, no gambling**: winner ⭐10, draw ⭐3 each, loser 0 and
+  pays nothing. Points only upgrade player levels; they cannot be
+  transferred, sold or wagered.
+- **Honest limits**: base stats + onchain player levels count; offchain coach
+  XP never does. A snapshot stays as saved until its owner re-saves, even if
+  a premium card in it is later sold.
 
 ## What is onchain, what is not
 
 - Onchain (Arc Testnet): team name/logo, card ownership, template, rarity, premium flag, starter claim,
   daily/premium pack commit/reveal, streak, marketplace listings/proceeds,
-  ghost-team snapshots, battle commitments/seeds, contract-verified battle
-  results and W/L/D records.
-- Offchain prototype (browser local storage): XP and leveling, team selection
-  and coach tactics (until saved as a ghost snapshot), bot practice opponent
-  and its simulation, battle round playback (deterministic replay).
-  XP is not validated onchain and must never gate rewards.
+  ghost-team snapshots (incl. player levels), battle commitments/seeds,
+  contract-verified battle results, W/L/D records, soulbound points and
+  player levels/upgrades.
+- Offchain prototype (browser local storage): coach XP/leveling, team
+  selection and coach tactics (until saved as a ghost snapshot), battle round
+  playback (deterministic replay) and English commentary.
+  Coach XP is not validated onchain and must never gate rewards.
 - Demo mode uses local practice cards, clearly labeled, not onchain.
 
 ## Wallet
@@ -91,12 +120,12 @@ bun run dev
 ```
 
 Wallet mode uses the public Arc Testnet deployment
-[`0xB78577f18037DA495eD793881C097fDad4438104`](https://testnet.arcscan.app/address/0xB78577f18037DA495eD793881C097fDad4438104)
-(v4 = v3 team + premium + marketplace, plus ghost-team battles; deploy tx
-[`0x4af6f402a343c6c997117438db9be5bf21ae98d49c75db12ea49ed6bd3c2d326`](https://testnet.arcscan.app/tx/0x4af6f402a343c6c997117438db9be5bf21ae98d49c75db12ea49ed6bd3c2d326)).
+[`0x3a67bea89b998b83ddd6667eee13f8c6859bf9a0`](https://testnet.arcscan.app/address/0x3a67bea89b998b83ddd6667eee13f8c6859bf9a0)
+(v5 = v4 ghost battles + soulbound points + onchain player levels; deploy tx
+[`0xcc8db2aae55646990a65428ae19023d5c99dd43c832fdaa25cfa5138723d8f8f`](https://testnet.arcscan.app/tx/0xcc8db2aae55646990a65428ae19023d5c99dd43c832fdaa25cfa5138723d8f8f)).
 `VITE_TAVERN_CARDS_ADDRESS` can override it. This is a fresh contract:
-v3 cards, team names and listings do **not** carry over — claim the starter
-pack and create your team again on v4. Do not point the UI at the v3 or the
+v4 cards, team names, listings and points do **not** carry over — claim the starter
+pack and create your team again on v5. Do not point the UI at the v4/v3 or the
 older Arc Studio prototype contract.
 
 ### Scripts
@@ -112,7 +141,7 @@ older Arc Studio prototype contract.
 
 - `contracts/TavernFCCards.sol` — team identity, soulbound free cards, premium NFT packs, marketplace, ghost-team battles
 - `src/game/battle.ts` — exact TS mirror of the contract battle score (playback/replay)
-- `scripts/deploy-v4.ts` — deploy + seed house ghosts + live battle check (testnet only)
+- `scripts/deploy-v5.ts` — deploy + seed house ghosts + live battle/points check (testnet only)
 - `contracts/test/` — Foundry tests (claim, cards, daily, invariants)
 - `src/game/` — card data, balance, progression, battle engine
 - `src/hooks/useDailyPack.ts` — daily commit/reveal flow

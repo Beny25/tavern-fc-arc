@@ -37,7 +37,7 @@ export function useOnchainRoster(address: Address | undefined, enabled: boolean)
 
   const cards = useMemo<OwnedCard[]>(() => {
     if (!cardsQ.data) return []
-    const [ids, recs] = cardsQ.data
+    const [ids, recs, levels] = cardsQ.data
     const out: OwnedCard[] = []
     ids.forEach((id, i) => {
       const rec = recs[i]
@@ -45,7 +45,7 @@ export function useOnchainRoster(address: Address | undefined, enabled: boolean)
       const exists = kind === 'player' ? getPlayerTemplate(rec.templateId) : kind === 'coach' ? getCoachTemplate(rec.templateId) : undefined
       const rarity = RARITY_BY_INDEX[rec.rarity]
       if (!kind || !exists || !rarity) return
-      out.push({ instanceId: `chain-${id.toString()}`, kind, templateId: rec.templateId, rarity, source: 'onchain', tokenId: id.toString(), premium: rec.premium })
+      out.push({ instanceId: `chain-${id.toString()}`, kind, templateId: rec.templateId, rarity, source: 'onchain', tokenId: id.toString(), premium: rec.premium, level: levels?.[i] ?? 1 })
     })
     return out.sort((a, b) => Number(BigInt(a.tokenId ?? '0') - BigInt(b.tokenId ?? '0')))
   }, [cardsQ.data])

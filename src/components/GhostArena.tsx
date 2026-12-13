@@ -153,8 +153,8 @@ export function GhostArena() {
       challengerHash: battle.challengerHash, defenderHash: battle.defenderHash,
     })
     return computeBattleRounds(seed,
-      { players: [...battle.challengerTemplates], coachTemplate: battle.challengerCoach, formation: battle.challengerFormation },
-      { players: [...battle.defenderTemplates], coachTemplate: battle.defenderCoach, formation: battle.defenderFormation })
+      { players: [...battle.challengerTemplates], levels: [...battle.challengerLevels], coachTemplate: battle.challengerCoach, formation: battle.challengerFormation },
+      { players: [...battle.defenderTemplates], levels: [...battle.defenderLevels], coachTemplate: battle.defenderCoach, formation: battle.defenderFormation })
   }, [battle, secret, futureHash, pendingId])
 
   const defenderName = defenderTeamQ.data?.[2] ? defenderTeamQ.data[0] : battle ? short(battle.defender) : ''
@@ -254,7 +254,7 @@ export function GhostArena() {
       </div>
       <p className="max-w-3xl text-sm text-parchment/75">
         One flow: <strong className="text-cream">choose a ghost → commit onchain → kick off</strong> the
-        offchain replay with English commentary → confirm the final result onchain. The contract locks
+        offchain replay with English commentary → confirm the final result onchain. Win = ⭐10 soulbound points, draw = ⭐3 each, loss = 0 and you pay nothing — no stake, not gambling. Points upgrade your players onchain. The contract locks
         both snapshots and <strong className="text-cream">recomputes the score itself</strong> — a fake result reverts.
       </p>
 
@@ -285,7 +285,7 @@ export function GhostArena() {
                     {COACH_TEMPLATES[myGhost.coachTemplate]?.name}
                   </p>
                   <p className="text-parchment/65">
-                    {myGhost.playerTemplates.map((t, i) => `${SLOT_LABELS[i]} ${PLAYER_TEMPLATES[t]?.name}`).join(' · ')}
+                    {myGhost.playerTemplates.map((t, i) => `${SLOT_LABELS[i]} ${PLAYER_TEMPLATES[t]?.name} Lv${myGhost.playerLevels[i]}`).join(' · ')}
                   </p>
                   <p className="font-mono text-[11px] text-parchment/50">snapshot {myGhost.snapshotHash.slice(0, 18)}…</p>
                   {ghostStale && <p className="text-ember">Your current lineup differs from the saved ghost. Save again to update it; locked battles keep the old snapshot.</p>}
@@ -397,7 +397,7 @@ export function GhostArena() {
                   <p>
                     Battle #{recorded.battleId.toString()} recorded onchain:{' '}
                     <strong className="text-cream">{recorded.outcome.homeGoals}:{recorded.outcome.awayGoals}</strong>{' '}
-                    {recorded.outcome.winner === 1 ? '— you win 🏆' : recorded.outcome.winner === 2 ? '— ghost wins' : '— draw'}
+                    {recorded.outcome.winner === 1 ? '— you win 🏆 +⭐10 points' : recorded.outcome.winner === 2 ? '— ghost wins, you earn 0 and pay nothing' : '— draw +⭐3 points'}
                   </p>
                   <a className="text-gold-hi underline-offset-2 hover:underline" href={txUrl(recorded.hash)} target="_blank" rel="noopener noreferrer">
                     View result transaction ↗
@@ -434,7 +434,7 @@ export function GhostArena() {
                           {FORMATION_LABELS[g.formation]} · {COACH_TEMPLATES[g.coachTemplate]?.name} ({COACH_TEMPLATES[g.coachTemplate]?.style})
                         </p>
                         <p className="text-[13px] text-parchment/60">
-                          {g.playerTemplates.map((t, s) => `${SLOT_LABELS[s]} ${PLAYER_TEMPLATES[t]?.name} (${PLAYER_TEMPLATES[t]?.rarity})`).join(' · ')}
+                          {g.playerTemplates.map((t, s) => `${SLOT_LABELS[s]} ${PLAYER_TEMPLATES[t]?.name} Lv${g.playerLevels[s]} (${PLAYER_TEMPLATES[t]?.rarity})`).join(' · ')}
                         </p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           <button type="button" aria-pressed={selected === g.owner}
@@ -473,7 +473,7 @@ export function GhostArena() {
               {(recorded?.outcome ?? outcome)!.homeGoals} : {(recorded?.outcome ?? outcome)!.awayGoals}
             </div>
             <p className="mt-2 text-sm text-parchment/80">
-              {(recorded?.outcome ?? outcome)!.winner === 1 ? 'You win 🏆' : (recorded?.outcome ?? outcome)!.winner === 2 ? 'Ghost wins' : 'Draw'}
+              {(recorded?.outcome ?? outcome)!.winner === 1 ? 'You win 🏆 +⭐10 soulbound points' : (recorded?.outcome ?? outcome)!.winner === 2 ? 'Ghost wins — you earn 0 points and pay nothing' : 'Draw +⭐3 soulbound points'}
               {recorded ? ' · verified by the contract.' : ' · The contract will recompute this score from the locked seed.'}
             </p>
             {recorded ? (
@@ -496,7 +496,7 @@ export function GhostArena() {
         <ShieldAlert size={16} className="mt-0.5 shrink-0 text-gold-hi" aria-hidden />
         <p>
           Honest limits: the defender is offline — this is async PvC against a frozen snapshot, not live PvP.
-          Scoring uses base card stats only; offchain XP/levels do not count. A snapshot stays as saved until
+          Scoring uses base stats + onchain player levels (+1/stat per level, cap +10); offchain coach XP does not count. Points are soulbound — they cannot be transferred, sold or wagered — with a same-pair once-per-day and 30/day cap against farming. A snapshot stays as saved until
           its owner re-saves, even if a premium card is later sold. Abandoning a battle is a forfeit loss after
           the reveal window, not a free re-roll. One starter/daily claim per wallet limits farming but is not
           Sybil-proof identity.

@@ -20,6 +20,8 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
         return [base + 6, base + 5, base + 3, base + 4, base + 1];
     }
 
+    function _ones() internal pure returns (uint8[5] memory) { return [uint8(1), 1, 1, 1, 1]; }
+
     function _saveGhosts() internal {
         vm.prank(alice);
         cards.saveGhostTeam(_five(0), 7, 0);
@@ -28,7 +30,7 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
     }
 
     function _start(address challenger, address defender, bytes32 secret) internal returns (uint256 id) {
-        bytes32 commitment = cards.battleCommitment(challenger, secret, defender, cards.battleNonce(challenger));
+        bytes32 commitment = keccak256(abi.encode(challenger, secret, defender, cards.battleNonce(challenger)));
         vm.prank(challenger);
         id = cards.startBattle(defender, commitment);
     }
@@ -40,8 +42,8 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
             abi.encode(secret, blockhash(b.commitBlock + 1), battleId, b.challengerHash, b.defenderHash)
         );
         return cards.computeBattleScore(
-            seed, b.challengerTemplates, b.challengerCoach, b.challengerFormation,
-            b.defenderTemplates, b.defenderCoach, b.defenderFormation
+            seed, b.challengerTemplates, b.challengerLevels, b.challengerCoach, b.challengerFormation,
+            b.defenderTemplates, b.defenderLevels, b.defenderCoach, b.defenderFormation
         );
     }
 
@@ -72,9 +74,6 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
         assertEq(g.coachTemplate, 0);
         assertTrue(g.snapshotHash != bytes32(0));
 
-        address[] memory owners = cards.ghostOwners(0, 10);
-        assertEq(owners.length, 2);
-        assertEq(owners[0], alice);
         TavernFCCards.GhostTeam[] memory page = cards.ghostTeams(1, 10);
         assertEq(page.length, 1);
         assertEq(page[0].owner, bob);
@@ -242,7 +241,7 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
         uint8[5] memory home = [uint8(5), 4, 2, 3, 0];
         uint8[5] memory away = [uint8(5), 4, 2, 3, 1];
         bytes32 seed = bytes32(uint256(0x1111111111111111111111111111111111111111111111111111111111111111));
-        (uint8 hg, uint8 ag) = cards.computeBattleScore(seed, home, 0, 0, away, 1, 1);
+        (uint8 hg, uint8 ag) = cards.computeBattleScore(seed, home, _ones(), 0, 0, away, _ones(), 1, 1);
         assertEq(hg, 3);
         assertEq(ag, 4);
     }
@@ -256,8 +255,8 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
         uint256 commonGoals;
         for (uint256 i = 0; i < 200; ++i) {
             bytes32 seed = keccak256(abi.encode("seed", i));
-            (uint8 hg, uint8 ag) = cards.computeBattleScore(seed, strong, 5, 0, common, 0, 0);
-            (uint8 hg2, uint8 ag2) = cards.computeBattleScore(seed, strong, 5, 0, common, 0, 0);
+            (uint8 hg, uint8 ag) = cards.computeBattleScore(seed, strong, _ones(), 5, 0, common, _ones(), 0, 0);
+            (uint8 hg2, uint8 ag2) = cards.computeBattleScore(seed, strong, _ones(), 5, 0, common, _ones(), 0, 0);
             assertEq(hg, hg2);
             assertEq(ag, ag2);
             assertLe(hg, 10);
@@ -269,5 +268,71 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
         }
         assertGt(wins, losses);
         assertGt(strongGoals, commonGoals);
+    }
+
+    function testWinPointsSoulboundAndUpgrade() public {
+        _saveGhosts();
+        // Play until alice wins or draws (seed unknown at commit; loop pairs
+        // across days so the pair cap does not block the first award).
+        uint256 before = cards.pointsOf(alice);
+        bool awarded;
+        for (uint256 i = 0; i < 20 && !awarded; ++i) {
+            bytes32 secret = keccak256(abi.encode("points", i));
+            uint256 id = _start(alice, bob, secret);
+            vm.roll(vm.getBlockNumber() + 2);
+            (uint8 hg, uint8 ag) = _expected(id, secret);
+            vm.prank(alice);
+            cards.revealBattle(id, secret, hg, ag);
+            if (hg >= ag) {
+                awarded = true;
+                assertEq(cards.pointsOf(alice), before + (hg > ag ? 10 : 3));
+                if (hg > ag) assertEq(cards.pointsOf(bob), 0); // loser: no points, pays nothing
+            }
+            vm.warp(block.timestamp + 1 days);
+        }
+        assertTrue(awarded);
+    }
+
+    function testUpgradeSpendsPointsAndLevelsSnapshot() public {
+        _saveGhosts();
+        // Earn points across days until alice can afford level 2 (10 points).
+        for (uint256 i = 0; i < 40 && cards.pointsOf(alice) < 10; ++i) {
+            bytes32 secret = keccak256(abi.encode("earn", i));
+            uint256 id = _start(alice, bob, secret);
+            vm.roll(vm.getBlockNumber() + 2);
+            (uint8 hg, uint8 ag) = _expected(id, secret);
+            vm.prank(alice);
+            cards.revealBattle(id, secret, hg, ag);
+            vm.warp(block.timestamp + 1 days);
+        }
+        assertGe(cards.pointsOf(alice), 10);
+        uint256 bal = cards.pointsOf(alice);
+        assertEq(cards.cardLevelOf(1), 1);
+        assertEq(cards.upgradeCost(1), 10);
+        vm.prank(alice);
+        cards.upgradePlayer(1);
+        assertEq(cards.cardLevelOf(1), 2);
+        assertEq(cards.pointsOf(alice), bal - 10);
+        assertEq(cards.upgradeCost(1), 20);
+        // Re-saved ghost snapshot carries the level into battle scoring.
+        vm.prank(alice);
+        cards.saveGhostTeam(_five(0), 7, 0);
+        assertEq(cards.ghostTeamOf(alice).playerLevels[4], 2);
+        // Not owner / coach / insufficient points revert.
+        vm.prank(bob);
+        vm.expectRevert(TavernFCCards.NotTokenOwner.selector);
+        cards.upgradePlayer(1);
+        vm.prank(alice);
+        vm.expectRevert(TavernFCCards.NotPlayerCard.selector);
+        cards.upgradePlayer(7);
+    }
+
+    function testForfeitAwardsNoPoints() public {
+        _saveGhosts();
+        uint256 id = _start(alice, bob, keccak256("abandon"));
+        vm.roll(vm.getBlockNumber() + 251);
+        cards.expireBattle(id);
+        assertEq(cards.pointsOf(alice), 0);
+        assertEq(cards.pointsOf(bob), 0);
     }
 }

@@ -4,9 +4,9 @@
  * onchain at reveal and reverts on a mismatched claim, so this mirror only
  * drives playback/replay; it can never forge a result.
  *
- * Inputs are locked snapshot template ids in slot order [GK, DEF, MID, MID,
- * FWD] plus coach template and formation (0 Balanced, 1 Attack). Base stats
- * only: offchain XP/levels never count. Anyone can replay a battle from its
+ * Inputs are locked snapshot template ids + onchain levels in slot order
+ * [GK, DEF, MID, MID, FWD] plus coach/formation. Level bonus is +1 to every
+ * stat per level above 1, capped at +10 and 99 — same as the contract. Anyone can replay a battle from its
  * revealed seed + locked snapshots with computeBattleRounds().
  */
 import { encodeAbiParameters, keccak256, type Hex } from 'viem'
@@ -27,6 +27,8 @@ export const COACH_BATTLE: readonly { style: number; power: number }[] = [
 export interface BattleSide {
   /** Player template ids, slot order [GK, DEF, MID, MID, FWD]. */
   readonly players: readonly number[]
+  /** Onchain player levels, same slot order. Defaults to all level 1. */
+  readonly levels?: readonly number[]
   readonly coachTemplate: number
   /** 0 = Balanced Five, 1 = Front Foot (attack). */
   readonly formation: number
@@ -56,7 +58,8 @@ function teamScores(side: BattleSide): { attack: number; defense: number; contro
   const stat = (slot: number, key: 'spd' | 'sho' | 'pas' | 'def' | 'phy'): number => {
     const t = getPlayerTemplate(side.players[slot])
     if (!t) throw new Error(`Unknown player template ${side.players[slot]}`)
-    return t.base[key]
+    const bonus = Math.min(10, Math.max(0, (side.levels?.[slot] ?? 1) - 1))
+    return Math.min(99, t.base[key] + bonus)
   }
   const coach = COACH_BATTLE[side.coachTemplate]
   if (!coach) throw new Error(`Unknown coach template ${side.coachTemplate}`)

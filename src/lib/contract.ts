@@ -1,8 +1,8 @@
 /**
  * TavernFCCards: the Arc Testnet contract for card ownership.
  * Public Arc Testnet deployment below; VITE_TAVERN_CARDS_ADDRESS can override it.
- * XP/levels are offchain; ghost-team battle snapshots, seeds and
- * contract-verified results ARE onchain (v4).
+ * Soulbound battle points + player levels are onchain (v5); ghost-team
+ * snapshots, seeds and contract-verified results are onchain too.
  */
 import { isAddress, type Address } from 'viem'
 
@@ -10,13 +10,13 @@ export const ARC_CHAIN_ID = 5042002
 
 const raw =
   import.meta.env.VITE_TAVERN_CARDS_ADDRESS ||
-  '0xB78577f18037DA495eD793881C097fDad4438104'
+  '0x3a67bea89b998b83ddd6667eee13f8c6859bf9a0'
 export const CARDS_ADDRESS: Address | undefined = raw && isAddress(raw) ? raw : undefined
 
 /** v4 deployment transaction (Arc Testnet); env can override for display. */
 export const CARDS_DEPLOY_TX: string =
   import.meta.env.VITE_TAVERN_CARDS_DEPLOY_TX ||
-  '0x4af6f402a343c6c997117438db9be5bf21ae98d49c75db12ea49ed6bd3c2d326'
+  '0xcc8db2aae55646990a65428ae19023d5c99dd43c832fdaa25cfa5138723d8f8f'
 
 /** RPC for reads. Defaults to the endpoint named in the project brief; falls back to the registry. */
 export const ARC_RPC_URL: string =
@@ -43,6 +43,7 @@ const ghostTeamTuple = {
     { name: 'playerTokenIds', type: 'uint256[5]' },
     { name: 'coachTokenId', type: 'uint256' },
     { name: 'playerTemplates', type: 'uint8[5]' },
+    { name: 'playerLevels', type: 'uint8[5]' },
     { name: 'coachTemplate', type: 'uint8' },
     { name: 'formation', type: 'uint8' },
     { name: 'snapshotHash', type: 'bytes32' },
@@ -61,10 +62,12 @@ const battleTuple = {
     { name: 'commitBlock', type: 'uint256' },
     { name: 'nonce', type: 'uint256' },
     { name: 'challengerTemplates', type: 'uint8[5]' },
+    { name: 'challengerLevels', type: 'uint8[5]' },
     { name: 'challengerCoach', type: 'uint8' },
     { name: 'challengerFormation', type: 'uint8' },
     { name: 'challengerHash', type: 'bytes32' },
     { name: 'defenderTemplates', type: 'uint8[5]' },
+    { name: 'defenderLevels', type: 'uint8[5]' },
     { name: 'defenderCoach', type: 'uint8' },
     { name: 'defenderFormation', type: 'uint8' },
     { name: 'defenderHash', type: 'bytes32' },
@@ -100,6 +103,7 @@ export const cardsAbi = [
     outputs: [
       { name: 'tokenIds', type: 'uint256[]' },
       { name: 'cards', type: 'tuple[]', components: cardTuple.components },
+      { name: 'levels', type: 'uint8[]' },
     ],
   },
 
@@ -132,8 +136,14 @@ export const cardsAbi = [
   { type:'function',name:'battleOf',stateMutability:'view',inputs:[{name:'battleId',type:'uint256'}],outputs:[{name:'battle',type:'tuple',components:battleTuple.components}] },
   { type:'function',name:'pendingBattleOf',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{name:'exists',type:'bool'},{name:'battleId',type:'uint256'}] },
   { type:'function',name:'battleRecordOf',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{name:'wins',type:'uint256'},{name:'losses',type:'uint256'},{name:'draws',type:'uint256'}] },
-  { type:'function',name:'computeBattleScore',stateMutability:'pure',inputs:[{name:'seed',type:'bytes32'},{name:'home',type:'uint8[5]'},{name:'homeCoach',type:'uint8'},{name:'homeFormation',type:'uint8'},{name:'away',type:'uint8[5]'},{name:'awayCoach',type:'uint8'},{name:'awayFormation',type:'uint8'}],outputs:[{type:'uint8'},{type:'uint8'}] },
+  { type:'function',name:'computeBattleScore',stateMutability:'pure',inputs:[{name:'seed',type:'bytes32'},{name:'home',type:'uint8[5]'},{name:'homeLevels',type:'uint8[5]'},{name:'homeCoach',type:'uint8'},{name:'homeFormation',type:'uint8'},{name:'away',type:'uint8[5]'},{name:'awayLevels',type:'uint8[5]'},{name:'awayCoach',type:'uint8'},{name:'awayFormation',type:'uint8'}],outputs:[{type:'uint8'},{type:'uint8'}] },
   { type:'event',name:'BattleStarted',inputs:[{name:'battleId',type:'uint256',indexed:true},{name:'challenger',type:'address',indexed:true},{name:'defender',type:'address',indexed:true},{name:'commitBlock',type:'uint256'},{name:'challengerHash',type:'bytes32'},{name:'defenderHash',type:'bytes32'}] },
+  { type:'function',name:'pointsOf',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{type:'uint256'}] },
+  { type:'function',name:'cardLevelOf',stateMutability:'view',inputs:[{name:'tokenId',type:'uint256'}],outputs:[{type:'uint8'}] },
+  { type:'function',name:'upgradeCost',stateMutability:'view',inputs:[{name:'tokenId',type:'uint256'}],outputs:[{type:'uint256'}] },
+  { type:'function',name:'upgradePlayer',stateMutability:'nonpayable',inputs:[{name:'tokenId',type:'uint256'}],outputs:[] },
+  { type:'event',name:'PointsAwarded',inputs:[{name:'player',type:'address',indexed:true},{name:'amount',type:'uint256'},{name:'balance',type:'uint256'}] },
+  { type:'event',name:'PlayerUpgraded',inputs:[{name:'player',type:'address',indexed:true},{name:'tokenId',type:'uint256',indexed:true},{name:'level',type:'uint8'},{name:'cost',type:'uint256'}] },
   { type:'event',name:'BattleRevealed',inputs:[{name:'battleId',type:'uint256',indexed:true},{name:'seed',type:'bytes32'},{name:'challengerGoals',type:'uint8'},{name:'defenderGoals',type:'uint8'},{name:'winner',type:'uint8'}] },
 ] as const
 

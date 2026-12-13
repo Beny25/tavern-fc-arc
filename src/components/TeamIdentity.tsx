@@ -75,12 +75,9 @@ export function TeamIdentity(){
    :chainId!==ARC_CHAIN_ID?'Name is free. Creating will switch you to Arc Testnet first.'
    :'Name is free — ready to create.'
  return <>
-  {team?.exists
-   ?<span className="flex min-h-[44px] max-w-[104px] items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/10 px-2 py-1 sm:max-w-[150px]" title={team.name}>
-      <TeamLogo logoId={team.logoId} size={24}/>
-      <span className="truncate font-display text-[11px] font-extrabold text-gold-hi sm:text-xs">{team.name}</span>
-    </span>
-   :team&&<button type="button" onClick={()=>setOpen(true)} className="btn-ghost flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-bold text-gold-hi sm:px-2.5 sm:text-xs">
+  {/* Team name lives on the wallet button itself (LazyConnectKit); this
+      component only owns the create-team popup + reminder chip. */}
+  {!team?.exists&&team&&<button type="button" onClick={()=>setOpen(true)} className="btn-ghost flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-bold text-gold-hi sm:px-2.5 sm:text-xs">
       <Plus size={14}/> Create team
     </button>}
   {open&&team&&!team.exists&&<div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/80 p-2 [touch-action:pan-y] sm:p-4" role="dialog" aria-modal="true" aria-label="Create your Tavern team">

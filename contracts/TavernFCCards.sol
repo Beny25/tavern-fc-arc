@@ -3,14 +3,14 @@ pragma solidity ^0.8.20;
 
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC721Enumerable} from "@openzeppelin/contracts/token/ERC721/extensions/ERC721Enumerable.sol";
-import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 
 /// @title Tavern FC Cards
 /// @notice Arc Testnet prototype. Every card is soulbound (non-transferable):
 /// free cards can never be sold or moved to another wallet, which removes the
-/// resale value of multi-wallet farming. Premium cards are tradable. XP and
-/// levels are offchain; async ghost-team battles are onchain (see v4 section).
+/// resale value of multi-wallet farming. Premium cards are tradable. Battle
+/// points are soulbound (no transfer function exists) and upgrade player
+/// levels onchain; coach XP stays offchain. Async ghost battles are onchain.
 /// @dev Daily pack is commit-reveal: the player commits a hash of a secret,
 /// then reveals it. Rarity entropy mixes the secret with the hash of the block
 /// AFTER the commit block, which nobody knows at commit time, so the secret
@@ -40,6 +40,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         uint256[5] playerTokenIds;
         uint256 coachTokenId;
         uint8[5] playerTemplates;
+        uint8[5] playerLevels;
         uint8 coachTemplate;
         uint8 formation; // 0 = Balanced Five, 1 = Front Foot (attack)
         bytes32 snapshotHash;
@@ -57,10 +58,12 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         uint256 commitBlock;
         uint256 nonce;
         uint8[5] challengerTemplates;
+        uint8[5] challengerLevels;
         uint8 challengerCoach;
         uint8 challengerFormation;
         bytes32 challengerHash;
         uint8[5] defenderTemplates;
+        uint8[5] defenderLevels;
         uint8 defenderCoach;
         uint8 defenderFormation;
         bytes32 defenderHash;
@@ -72,6 +75,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     }
 
     struct BattleRecord { uint256 wins; uint256 losses; uint256 draws; }
+    struct PointsDay { uint256 day; uint256 earned; }
 
     uint8 public constant KIND_PLAYER = 0;
     uint8 public constant KIND_COACH = 1;
@@ -95,7 +99,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     uint8 public constant PACK_GK = 1;
     uint8 public constant PACK_COACH = 2;
     uint256 public constant PREMIUM_PACK_PRICE = 0.5 ether;
-    uint8 public constant LOGO_COUNT = 8;
+    uint8 internal constant LOGO_COUNT = 8;
     address public immutable treasury;
 
     struct DailyPack {
@@ -119,15 +123,25 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     uint256[] private _listingTokenIds;
     uint256 public packRevenue;
 
-    uint8 public constant BATTLE_ROUNDS = 10;
-    uint8 public constant FORMATION_BALANCED = 0;
-    uint8 public constant FORMATION_ATTACK = 1;
+    uint8 internal constant BATTLE_ROUNDS = 10;
+    uint8 internal constant FORMATION_BALANCED = 0;
+    uint8 internal constant FORMATION_ATTACK = 1;
     mapping(address player => GhostTeam ghost) private _ghostTeams;
     address[] private _ghostOwners;
     Battle[] private _battles;
     mapping(address player => uint256 battleIdPlusOne) private _pendingBattle;
     mapping(address player => uint256 nonce) public battleNonce;
     mapping(address player => BattleRecord record) private _battleRecords;
+    /// @notice Soulbound battle points: earned by winning, spent upgrading
+    /// player levels. No transfer/approve function exists, so points can
+    /// never be sold, moved or wagered. Losing costs nothing and earns 0.
+    mapping(address player => uint256 points) private _points;
+    mapping(address player => PointsDay earned) private _pointsDay;
+    mapping(bytes32 pairHash => uint256 day) private _pairPointsDay;
+    mapping(uint256 tokenId => uint8 level) private _cardLevels;
+    uint256 internal constant WIN_POINTS = 10;
+    uint256 internal constant DRAW_POINTS = 3;
+    uint256 internal constant DAILY_POINTS_CAP = 30;
 
     error StarterPackAlreadyClaimed();
     error Soulbound();
@@ -149,6 +163,8 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     error CannotBattleSelf(); error BattlePending(); error NoBattle();
     error BattleNotPending(); error NotChallenger(); error BattleNotExpired();
     error ResultMismatch(uint8 challengerGoals, uint8 defenderGoals);
+    error InsufficientPoints(uint256 have, uint256 need);
+    error MaxLevelReached();
 
     event StarterPackClaimed(address indexed player, uint256 firstTokenId, uint256 count);
     event DailyPackCommitted(address indexed player, uint256 day, uint256 commitBlock);
@@ -170,6 +186,8 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         uint256 indexed battleId, bytes32 seed, uint8 challengerGoals, uint8 defenderGoals, uint8 winner
     );
     event BattleForfeited(uint256 indexed battleId, address indexed challenger, address indexed defender);
+    event PointsAwarded(address indexed player, uint256 amount, uint256 balance);
+    event PlayerUpgraded(address indexed player, uint256 indexed tokenId, uint8 level, uint256 cost);
     event CardMinted(
         address indexed to,
         uint256 indexed tokenId,
@@ -241,7 +259,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     function teamOf(address player) external view returns (string memory name,uint8 logoId,bool exists) {
         Team memory t=_teams[player]; return (t.name,t.logoId,t.exists);
     }
-    function premiumCommitment(address player,bytes32 secret,uint8 packType,uint256 nonce) public pure returns(bytes32){
+    function premiumCommitment(address player,bytes32 secret,uint8 packType,uint256 nonce) internal pure returns(bytes32){
         return keccak256(abi.encode(player,secret,packType,nonce));
     }
     function commitPremiumPack(uint8 packType,bytes32 commitment) external payable {
@@ -341,13 +359,13 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     // are copied into the battle at start and cannot change afterwards.
     //
     // Anti-cheat: the final score is a deterministic function of the seed and
-    // the locked snapshot template stats (base stats only; offchain XP/levels
-    // never count). revealBattle recomputes that score onchain and reverts if
+    // the locked snapshot template stats (base stats + onchain levels;
+    // offchain coach XP never counts). revealBattle recomputes that score onchain and reverts if
     // the claimed score differs, so a fake result cannot be recorded. The
     // round-by-round playback is offchain but replayable by anyone from the
     // revealed seed + locked snapshots. Abandoning a battle is not a free
     // re-roll: after the reveal window it can be expired as a forfeit loss,
-    // and only one battle may be pending per challenger. No stakes/rewards.
+    // and only one battle may be pending per challenger. No stakes; winner earns soulbound points.
     // ------------------------------------------------------------------
 
     /// @notice Position code of a player template: 0 GK, 1 DEF, 2 MID, 3 FWD.
@@ -388,6 +406,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     function saveGhostTeam(uint256[5] calldata playerTokenIds, uint256 coachTokenId, uint8 formation) external {
         if (formation > FORMATION_ATTACK) revert InvalidFormation();
         uint8[5] memory templates;
+        uint8[5] memory levels;
         for (uint256 i = 0; i < 5; ++i) {
             uint256 tokenId = playerTokenIds[i];
             if (tokenId == coachTokenId) revert DuplicateToken();
@@ -401,6 +420,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
             uint8 want = i < 2 ? uint8(i) : (i < 4 ? 2 : 3);
             if (playerPosition(card.templateId) != want) revert WrongPosition(uint8(i));
             templates[i] = card.templateId;
+            levels[i] = cardLevelOf(tokenId);
         }
         if (ownerOf(coachTokenId) != msg.sender) revert NotTokenOwner();
         Card memory coach = _cards[coachTokenId];
@@ -410,12 +430,13 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         if (!ghost.exists) _ghostOwners.push(msg.sender);
         uint256 version = ghost.version + 1;
         bytes32 snapshotHash = keccak256(
-            abi.encode(msg.sender, playerTokenIds, coachTokenId, templates, coach.templateId, formation, version)
+            abi.encode(msg.sender, playerTokenIds, coachTokenId, templates, levels, coach.templateId, formation, version)
         );
         ghost.owner = msg.sender;
         ghost.playerTokenIds = playerTokenIds;
         ghost.coachTokenId = coachTokenId;
         ghost.playerTemplates = templates;
+        ghost.playerLevels = levels;
         ghost.coachTemplate = coach.templateId;
         ghost.formation = formation;
         ghost.snapshotHash = snapshotHash;
@@ -433,17 +454,6 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         return _ghostOwners.length;
     }
 
-    /// @notice Page of ghost owners for the opponent list (state enumeration,
-    /// no indexer needed). Limit is capped by the caller/UI.
-    function ghostOwners(uint256 offset, uint256 limit) external view returns (address[] memory owners) {
-        uint256 total = _ghostOwners.length;
-        if (offset >= total) return new address[](0);
-        uint256 n = total - offset;
-        if (n > limit) n = limit;
-        owners = new address[](n);
-        for (uint256 i = 0; i < n; ++i) owners[i] = _ghostOwners[offset + i];
-    }
-
     function ghostTeams(uint256 offset, uint256 limit) external view returns (GhostTeam[] memory teams) {
         uint256 total = _ghostOwners.length;
         if (offset >= total) return new GhostTeam[](0);
@@ -456,7 +466,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     /// @notice Commitment the frontend must submit to start a battle:
     /// keccak256(abi.encode(challenger, secret, defender, nonce)).
     function battleCommitment(address challenger, bytes32 secret, address defender, uint256 nonce)
-        public
+        internal
         pure
         returns (bytes32)
     {
@@ -490,10 +500,12 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
                 commitBlock: block.number,
                 nonce: nonce,
                 challengerTemplates: mine.playerTemplates,
+                challengerLevels: mine.playerLevels,
                 challengerCoach: mine.coachTemplate,
                 challengerFormation: mine.formation,
                 challengerHash: mine.snapshotHash,
                 defenderTemplates: theirs.playerTemplates,
+                defenderLevels: theirs.playerLevels,
                 defenderCoach: theirs.coachTemplate,
                 defenderFormation: theirs.formation,
                 defenderHash: theirs.snapshotHash,
@@ -532,10 +544,10 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         );
         (challengerGoals, defenderGoals) = computeBattleScore(
             seed,
-            battle.challengerTemplates,
+            battle.challengerTemplates, battle.challengerLevels,
             battle.challengerCoach,
             battle.challengerFormation,
-            battle.defenderTemplates,
+            battle.defenderTemplates, battle.defenderLevels,
             battle.defenderCoach,
             battle.defenderFormation
         );
@@ -550,6 +562,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         battle.winner = winner;
         if (_pendingBattle[msg.sender] == battleId + 1) delete _pendingBattle[msg.sender];
         _recordResult(battle.challenger, battle.defender, winner);
+        _awardBattlePoints(battle.challenger, battle.defender, winner);
         emit BattleRevealed(battleId, seed, challengerGoals, defenderGoals, winner);
     }
 
@@ -568,9 +581,6 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         return _battles[battleId];
     }
 
-    function battleCount() external view returns (uint256) {
-        return _battles.length;
-    }
 
     function pendingBattleOf(address player) external view returns (bool exists, uint256 battleId) {
         uint256 plusOne = _pendingBattle[player];
@@ -587,20 +597,95 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         return (r.wins, r.losses, r.draws);
     }
 
+    /// @notice Soulbound points balance. Points cannot be transferred,
+    /// approved, sold or wagered; the only sink is upgradePlayer.
+    function pointsOf(address player) external view returns (uint256) {
+        return _points[player];
+    }
+
+    /// @notice Onchain level of a player card (1 for a fresh card).
+    function cardLevelOf(uint256 tokenId) public view returns (uint8) {
+        uint8 level = _cardLevels[tokenId];
+        return level == 0 ? 1 : level;
+    }
+
+    function maxLevelOf(uint8 rarity) internal pure returns (uint8) {
+        return rarity == 0 ? 10 : rarity == 1 ? 15 : rarity == 2 ? 20 : 25;
+    }
+
+    /// @notice Points cost to raise a card from its current level (0 = maxed).
+    function upgradeCost(uint256 tokenId) public view returns (uint256) {
+        Card memory card = _cards[tokenId];
+        uint8 level = cardLevelOf(tokenId);
+        if (card.kind != KIND_PLAYER || level >= maxLevelOf(card.rarity)) return 0;
+        return 10 * uint256(level);
+    }
+
+    /// @notice Spend soulbound points to raise one of your player cards by
+    /// one level. Re-save your ghost team afterwards so battles use it.
+    function upgradePlayer(uint256 tokenId) external {
+        if (ownerOf(tokenId) != msg.sender) revert NotTokenOwner();
+        Card memory card = _cards[tokenId];
+        if (card.kind != KIND_PLAYER) revert NotPlayerCard();
+        uint8 level = cardLevelOf(tokenId);
+        if (level >= maxLevelOf(card.rarity)) revert MaxLevelReached();
+        uint256 cost = 10 * uint256(level);
+        if (_points[msg.sender] < cost) revert InsufficientPoints(_points[msg.sender], cost);
+        _points[msg.sender] -= cost;
+        _cardLevels[tokenId] = level + 1;
+        emit PlayerUpgraded(msg.sender, tokenId, level + 1, cost);
+    }
+
+    /// @dev Win = WIN_POINTS, draw = DRAW_POINTS each, loss = 0 and the loser
+    /// pays nothing (no stake exists). Anti-farm: the same pair can only earn
+    /// points once per UTC day, and each player caps at DAILY_POINTS_CAP/day.
+    /// Forfeits award no points, so abandoning with an alt cannot pay a ghost.
+    function _awardBattlePoints(address challenger, address defender, uint8 winner) private {
+        uint256 day = currentDay();
+        bytes32 pair = keccak256(abi.encode(challenger, defender));
+        if (_pairPointsDay[pair] == day + 1) return;
+        _pairPointsDay[pair] = day + 1;
+        if (winner == 0) {
+            _awardPoints(challenger, DRAW_POINTS, day);
+            _awardPoints(defender, DRAW_POINTS, day);
+        } else if (winner == 1) {
+            _awardPoints(challenger, WIN_POINTS, day);
+        } else {
+            _awardPoints(defender, WIN_POINTS, day);
+        }
+    }
+
+    function _awardPoints(address player, uint256 amount, uint256 day) private {
+        PointsDay storage earned = _pointsDay[player];
+        if (earned.day != day + 1) {
+            earned.day = day + 1;
+            earned.earned = 0;
+        }
+        if (earned.earned >= DAILY_POINTS_CAP) return;
+        uint256 room = DAILY_POINTS_CAP - earned.earned;
+        if (amount > room) amount = room;
+        earned.earned += amount;
+        _points[player] += amount;
+        emit PointsAwarded(player, amount, _points[player]);
+    }
+
     /// @notice Deterministic battle score: BATTLE_ROUNDS chances per side.
     /// Pure and mirrored exactly by src/game/battle.ts for playback/replay.
     /// Templates are slot-ordered [GK, DEF, MID, MID, FWD].
     function computeBattleScore(
         bytes32 seed,
         uint8[5] memory home,
+        uint8[5] memory homeLevels,
         uint8 homeCoach,
         uint8 homeFormation,
         uint8[5] memory away,
+        uint8[5] memory awayLevels,
         uint8 awayCoach,
         uint8 awayFormation
     ) public pure returns (uint8 homeGoals, uint8 awayGoals) {
-        (uint256 homeThreshold, uint256 awayThreshold) =
-            _battleThresholds(home, homeCoach, homeFormation, away, awayCoach, awayFormation);
+        (uint256 homeThreshold, uint256 awayThreshold) = _battleThresholds(
+            home, homeLevels, homeCoach, homeFormation, away, awayLevels, awayCoach, awayFormation
+        );
         for (uint256 round = 0; round < BATTLE_ROUNDS; ++round) {
             uint256 word = uint256(keccak256(abi.encode(seed, round)));
             if (word % 1000 < homeThreshold) ++homeGoals;
@@ -610,26 +695,32 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
 
     function _battleThresholds(
         uint8[5] memory home,
+        uint8[5] memory homeLevels,
         uint8 homeCoach,
         uint8 homeFormation,
         uint8[5] memory away,
+        uint8[5] memory awayLevels,
         uint8 awayCoach,
         uint8 awayFormation
     ) private pure returns (uint256 homeThreshold, uint256 awayThreshold) {
-        homeThreshold = _sideThreshold(home, homeCoach, homeFormation, away, awayCoach, awayFormation);
-        awayThreshold = _sideThreshold(away, awayCoach, awayFormation, home, homeCoach, homeFormation);
+        homeThreshold =
+            _sideThreshold(home, homeLevels, homeCoach, homeFormation, away, awayLevels, awayCoach, awayFormation);
+        awayThreshold =
+            _sideThreshold(away, awayLevels, awayCoach, awayFormation, home, homeLevels, homeCoach, homeFormation);
     }
 
     function _sideThreshold(
         uint8[5] memory own,
+        uint8[5] memory ownLevels,
         uint8 ownCoach,
         uint8 ownFormation,
         uint8[5] memory opp,
+        uint8[5] memory oppLevels,
         uint8 oppCoach,
         uint8 oppFormation
     ) private pure returns (uint256) {
-        (uint256 ownAtk,, uint256 ownCtl) = _teamScores(own, ownCoach);
-        (, uint256 oppDef, uint256 oppCtl) = _teamScores(opp, oppCoach);
+        (uint256 ownAtk,, uint256 ownCtl) = _teamScores(own, ownLevels, ownCoach);
+        (, uint256 oppDef, uint256 oppCtl) = _teamScores(opp, oppLevels, oppCoach);
         (uint8 ownStyle,) = coachBattleInfo(ownCoach);
         (uint8 oppStyle,) = coachBattleInfo(oppCoach);
         return _goalThreshold(
@@ -638,29 +729,30 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         );
     }
 
-    /// @dev One base stat by index: 0 spd, 1 sho, 2 pas, 3 def, 4 phy.
-    function _stat(uint8 templateId, uint256 idx) private pure returns (uint256) {
+    /// @dev One effective stat: base + level bonus (+1 per level above 1,
+    /// capped at +10 and at 99). Index: 0 spd, 1 sho, 2 pas, 3 def, 4 phy.
+    function _stat(uint8 templateId, uint8 level, uint256 idx) private pure returns (uint256) {
         (uint8 spd, uint8 sho, uint8 pas, uint8 def, uint8 phy) = playerBaseStats(templateId);
-        if (idx == 0) return spd;
-        if (idx == 1) return sho;
-        if (idx == 2) return pas;
-        if (idx == 3) return def;
-        return phy;
+        uint256 base = idx == 0 ? spd : idx == 1 ? sho : idx == 2 ? pas : idx == 3 ? def : phy;
+        uint256 bonus = level > 1 ? uint256(level - 1) : 0;
+        if (bonus > 10) bonus = 10;
+        uint256 v = base + bonus;
+        return v > 99 ? 99 : v;
     }
 
-    function _teamScores(uint8[5] memory t, uint8 coachTemplate)
+    function _teamScores(uint8[5] memory t, uint8[5] memory lv, uint8 coachTemplate)
         private
         pure
         returns (uint256 attack, uint256 defense, uint256 control)
     {
         // Slots: 0 GK, 1 DEF, 2 MID, 3 MID, 4 FWD.
-        attack = 3 * _stat(t[4], 1) + 2 * _stat(t[4], 0) + _stat(t[2], 1) + _stat(t[3], 1)
-            + _stat(t[2], 2) + _stat(t[3], 2) + _stat(t[1], 2);
-        defense = 3 * _stat(t[0], 3) + 2 * _stat(t[0], 4) + 2 * _stat(t[1], 3) + _stat(t[1], 4)
-            + _stat(t[2], 3) + _stat(t[3], 3);
+        attack = 3 * _stat(t[4], lv[4], 1) + 2 * _stat(t[4], lv[4], 0) + _stat(t[2], lv[2], 1)
+            + _stat(t[3], lv[3], 1) + _stat(t[2], lv[2], 2) + _stat(t[3], lv[3], 2) + _stat(t[1], lv[1], 2);
+        defense = 3 * _stat(t[0], lv[0], 3) + 2 * _stat(t[0], lv[0], 4) + 2 * _stat(t[1], lv[1], 3)
+            + _stat(t[1], lv[1], 4) + _stat(t[2], lv[2], 3) + _stat(t[3], lv[3], 3);
         (, uint8 coachPower) = coachBattleInfo(coachTemplate);
-        control = 2 * (_stat(t[2], 2) + _stat(t[3], 2)) + _stat(t[1], 2) + _stat(t[0], 2)
-            + _stat(t[4], 2) + 2 * uint256(coachPower);
+        control = 2 * (_stat(t[2], lv[2], 2) + _stat(t[3], lv[3], 2)) + _stat(t[1], lv[1], 2)
+            + _stat(t[0], lv[0], 2) + _stat(t[4], lv[4], 2) + 2 * uint256(coachPower);
     }
 
     /// @dev Per-mille goal chance for one round, clamped to [40, 450].
@@ -717,7 +809,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     /// @notice Commitment the frontend must submit for a secret:
     /// keccak256(abi.encode(player, secret, day)).
     function dailyCommitment(address player, bytes32 secret, uint256 day)
-        public
+        internal
         pure
         returns (bytes32)
     {
@@ -828,40 +920,34 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     function cardsOfOwner(address owner)
         external
         view
-        returns (uint256[] memory tokenIds, Card[] memory cards)
+        returns (uint256[] memory tokenIds, Card[] memory cards, uint8[] memory levels)
     {
         uint256 count = balanceOf(owner);
         tokenIds = new uint256[](count);
         cards = new Card[](count);
+        levels = new uint8[](count);
         for (uint256 i = 0; i < count; ++i) {
             uint256 tokenId = tokenOfOwnerByIndex(owner, i);
             tokenIds[i] = tokenId;
             cards[i] = _cards[tokenId];
+            levels[i] = cardLevelOf(tokenId);
         }
     }
 
-    /// @notice Fully onchain metadata, with no image or external resource URLs.
+    /// @notice Compact onchain metadata (no external URLs).
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
         Card memory card = cardOf(tokenId);
-        string memory kindName = card.kind == KIND_PLAYER ? "Player" : "Coach";
-        bytes memory json = abi.encodePacked(
-            '{"name":"Tavern FC ',
-            kindName,
-            ' Card #',
+        return string.concat(
+            'data:application/json;utf8,{"name":"Tavern FC Card #',
             Strings.toString(tokenId),
-            '","description":"A Tavern FC testnet prototype card. ',
-            'XP, levels, and battles are offchain and not stored here.",',
-            '"attributes":[{"trait_type":"Kind","value":"',
-            kindName,
-            '"},{"trait_type":"Template","value":"',
+            '","attributes":[{"trait_type":"Template","value":',
             Strings.toString(uint256(card.templateId)),
-            '"},{"trait_type":"Rarity","value":"',
-            _rarityName(card.rarity),
-            '"},{"trait_type":"Edition","value":"',
-            card.premium ? "Premium NFT" : "Free Soulbound",
-            '"}]}'
+            '},{"trait_type":"Rarity","value":',
+            Strings.toString(uint256(card.rarity)),
+            '},{"trait_type":"Level","value":',
+            Strings.toString(uint256(cardLevelOf(tokenId))),
+            '}]}'
         );
-        return string.concat("data:application/json;base64,", Base64.encode(json));
     }
 
     /// @dev Private; rarity is derived from the template catalog internally,
@@ -879,12 +965,6 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         return tokenId;
     }
 
-    function _rarityName(uint8 rarity) private pure returns (string memory) {
-        if (rarity == RARITY_COMMON) return "Common";
-        if (rarity == RARITY_RARE) return "Rare";
-        if (rarity == RARITY_EPIC) return "Epic";
-        return "Legendary";
-    }
 
     function _update(address to, uint256 tokenId, address auth)
         internal

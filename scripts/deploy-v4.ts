@@ -86,7 +86,7 @@ console.log(`runtime code bytes: ${code ? (code.length - 2) / 2 : 0}`)
 // Sanity: fixed score vector shared with forge + TS tests must read 3:4.
 const [vh, va] = await publicClient.readContract({
   address, abi: cardsAbi, functionName: 'computeBattleScore',
-  args: [`0x${'11'.repeat(32)}`, [5, 4, 2, 3, 0], 0, 0, [5, 4, 2, 3, 1], 1, 1],
+  args: [`0x${'11'.repeat(32)}`, [5, 4, 2, 3, 0], [1, 1, 1, 1, 1], 0, 0, [5, 4, 2, 3, 1], [1, 1, 1, 1, 1], 1, 1],
 })
 if (vh !== 3 || va !== 4) throw new Error(`score vector mismatch onchain: ${vh}:${va}`)
 console.log('computeBattleScore vector ok: 3:4')
@@ -172,8 +172,10 @@ const seed = keccak256(encodeAbiParameters(
 const [hg, ag] = await publicClient.readContract({
   address, abi: cardsAbi, functionName: 'computeBattleScore',
   args: [seed, [...battle.challengerTemplates] as [number, number, number, number, number],
+    [...battle.challengerLevels] as [number, number, number, number, number],
     battle.challengerCoach, battle.challengerFormation,
     [...battle.defenderTemplates] as [number, number, number, number, number],
+    [...battle.defenderLevels] as [number, number, number, number, number],
     battle.defenderCoach, battle.defenderFormation],
 })
 console.log(`derived seed ${seed} expected score ${hg}:${ag}`)

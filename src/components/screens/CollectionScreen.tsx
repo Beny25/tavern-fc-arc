@@ -37,7 +37,7 @@ export function CollectionScreen() {
 
   return (
     <div>
-      <SectionTitle sub="14 player cards and 6 coach cards. Owned cards show real level and XP; the rest are shown locked.">
+      <SectionTitle sub="14 player cards and 6 coach cards. Player levels are onchain (upgrade with soulbound points in card detail); coach XP is local.">
         Card Collection
       </SectionTitle>
 

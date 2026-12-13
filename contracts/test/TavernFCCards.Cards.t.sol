@@ -84,7 +84,7 @@ contract TavernFCCardsCardsTest is TavernFCCardsTestBase {
 
     // ---------- cardsOfOwner ----------
     function test_CardsOfOwner_EmptyForNonHolder() public view {
-        (uint256[] memory ids, TavernFCCards.Card[] memory cs) = cards.cardsOfOwner(alice);
+        (uint256[] memory ids, TavernFCCards.Card[] memory cs,) = cards.cardsOfOwner(alice);
         assertEq(ids.length, 0);
         assertEq(cs.length, 0);
     }
@@ -92,7 +92,8 @@ contract TavernFCCardsCardsTest is TavernFCCardsTestBase {
     function test_CardsOfOwner_AfterClaim() public {
         _claim(alice);
         _claim(bob);
-        (uint256[] memory ids, TavernFCCards.Card[] memory cs) = cards.cardsOfOwner(bob);
+        (uint256[] memory ids, TavernFCCards.Card[] memory cs, uint8[] memory lv) = cards.cardsOfOwner(bob);
+        assertEq(lv[0], 1);
         assertEq(ids.length, 8);
         assertEq(cs.length, 8);
         for (uint256 i = 0; i < 8; i++) {

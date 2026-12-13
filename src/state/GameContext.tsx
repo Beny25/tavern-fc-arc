@@ -4,6 +4,7 @@ import type { Address } from 'viem'
 import type { MatchResult } from '@/game/engine/types'
 import { computeRewards, managerLevel, type MatchRewards } from '@/game/rewards'
 import { levelInfo, type LevelInfo } from '@/game/progression'
+import { RARITY_MAX_LEVEL } from '@/game/balance'
 import type { FormationId, OwnedCard } from '@/game/types'
 import { DEMO_STARTER, useOnchainRoster, type Roster } from '@/hooks/useRoster'
 import { CARDS_ADDRESS } from '@/lib/contract'
@@ -89,7 +90,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const view_progress = useMemo<Progress>(() => ({ ...progress, team: cleanTeam(progress.team) }), [progress, cleanTeam])
 
   const levelOf = useCallback(
-    (card: OwnedCard) => levelInfo(progress.cardXp[card.instanceId] ?? 0, card.rarity),
+    (card: OwnedCard): LevelInfo => {
+      // Player levels are onchain (soulbound points); coach XP stays local.
+      if (card.kind === 'player' && card.source === 'onchain' && card.level) {
+        const maxLevel = RARITY_MAX_LEVEL[card.rarity]
+        const level = Math.min(card.level, maxLevel)
+        return { level, xpInto: 0, xpNeeded: 0, maxed: level >= maxLevel, maxLevel }
+      }
+      return levelInfo(progress.cardXp[card.instanceId] ?? 0, card.rarity)
+    },
     [progress.cardXp],
   )
 

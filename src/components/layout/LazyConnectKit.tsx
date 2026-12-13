@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Copy, LogOut, RefreshCw, RotateCcw, Wallet } from 'lucide-react'
-import { useAccount, useBalance, useConfig, useConnections, useDisconnect, useSwitchChain } from 'wagmi'
-import { ARC_CHAIN_ID } from '@/lib/contract'
+import { useAccount, useBalance, useConfig, useConnections, useDisconnect, useReadContract, useSwitchChain } from 'wagmi'
+import { ARC_CHAIN_ID, CARDS_ADDRESS, cardsAbi } from '@/lib/contract'
+import { TeamLogo } from '@/components/TeamLogo'
 import {
   clearWalletDisconnectedMark,
   isSuccessfulWalletConnection,
@@ -41,6 +42,9 @@ export function LazyConnectKit() {
   const { disconnectAsync } = useDisconnect()
   const config = useConfig()
   const balance = useBalance({ address, chainId: ARC_CHAIN_ID, query: { enabled: Boolean(address) } })
+  const teamQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'teamOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled: Boolean(address && CARDS_ADDRESS) } })
+  const pointsQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'pointsOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled: Boolean(address && CARDS_ADDRESS), refetchInterval: 20_000 } })
+  const team = teamQ.data?.[2] ? { name: teamQ.data[0], logoId: teamQ.data[1] } : undefined
   const [load, setLoad] = useState(false)
   const [openSignal, setOpenSignal] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -144,15 +148,37 @@ export function LazyConnectKit() {
           aria-expanded={menuOpen}
           className="btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs"
         >
-          <Wallet size={15} />
-          <span className="font-mono text-[12px] font-semibold">{`${address.slice(0, 6)}…${address.slice(-4)}`}</span>
+          {team ? <TeamLogo logoId={team.logoId} size={22} /> : <Wallet size={15} />}
+          <span className={team ? 'max-w-[110px] truncate font-display text-[12px] font-extrabold text-gold-hi sm:max-w-[150px]' : 'font-mono text-[12px] font-semibold'}>
+            {team ? team.name : `${address.slice(0, 6)}…${address.slice(-4)}`}
+          </span>
           <span aria-hidden="true">▾</span>
         </button>
         {menuOpen && (
           <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 rounded-xl border border-gold/25 bg-[#171208] p-3 shadow-2xl">
-            <p className="break-all font-mono text-[11px] leading-relaxed text-cream/90">{address}</p>
+            {team && <p className="font-display text-sm font-extrabold text-gold-hi">{team.name}</p>}
+            <div className="mt-1 flex items-start gap-1.5">
+              <p className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-cream/90">{address}</p>
+              <button
+                type="button"
+                aria-label="Copy address"
+                title="Copy address"
+                className="shrink-0 rounded-md p-1.5 text-cream/70 hover:bg-white/10 hover:text-cream"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(address).then(() => {
+                    setCopied(true)
+                    window.setTimeout(() => setCopied(false), 1_500)
+                  }).catch(() => undefined)
+                }}
+              >
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+              </button>
+            </div>
             <p className="mt-1 text-xs text-cream/65">
               {balance.data ? `${Number(balance.data.formatted).toLocaleString(undefined, { maximumFractionDigits: 4 })} test USDC · Arc Testnet` : 'Arc Testnet'}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-gold-hi">
+              ⭐ {(pointsQ.data ?? 0n).toString()} soulbound points
             </p>
             {chainId !== ARC_CHAIN_ID && (
               <p className="mt-2 flex gap-1.5 text-xs leading-relaxed text-amber-200">
@@ -171,26 +197,6 @@ export function LazyConnectKit() {
                   <RefreshCw size={15} /> {switchingChain ? 'Switching…' : 'Switch to Arc Testnet'}
                 </button>
               )}
-              <button
-                type="button"
-                className="btn-ghost flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-left text-xs"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(address).then(() => {
-                    setCopied(true)
-                    window.setTimeout(() => setCopied(false), 1_500)
-                  }).catch(() => undefined)
-                }}
-              >
-                {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copied' : 'Copy address'}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="btn-ghost flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-left text-xs disabled:opacity-60"
-                onClick={() => void forceDisconnect(true)}
-              >
-                <RefreshCw size={15} /> {busy ? 'Disconnecting…' : 'Switch wallet'}
-              </button>
               <button
                 type="button"
                 disabled={busy}

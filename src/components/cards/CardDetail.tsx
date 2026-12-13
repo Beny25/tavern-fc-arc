@@ -1,5 +1,8 @@
 import { X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useAccount, useReadContract, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { ARC_CHAIN_ID, CARDS_ADDRESS, cardsAbi } from '@/lib/contract'
+import { useGame } from '@/state/GameContext'
 import { ATTR_KEYS, ATTR_LABEL, RARITY_MAX_LEVEL } from '@/game/balance'
 import { getCoachTemplate } from '@/game/data/coaches'
 import { getPlayerTemplate } from '@/game/data/players'
@@ -24,6 +27,22 @@ export function CardDetail({ target, onClose }: { target: DetailTarget | null; o
     return () => window.removeEventListener('keydown', onKey)
   }, [target, onClose])
 
+  const { address, chainId } = useAccount()
+  const { switchChainAsync } = useSwitchChain()
+  const { writeContractAsync, data: upgradeHash, reset: resetUpgrade } = useWriteContract()
+  const upgradeReceipt = useWaitForTransactionReceipt({ hash: upgradeHash, chainId: ARC_CHAIN_ID })
+  const { roster } = useGame()
+  const [upgrading, setUpgrading] = useState(false)
+  const [upgradeError, setUpgradeError] = useState<string>()
+  const tokenId = target?.owned?.source === 'onchain' && target.owned.tokenId ? BigInt(target.owned.tokenId) : undefined
+  const pointsQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'pointsOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled: Boolean(address && CARDS_ADDRESS && tokenId !== undefined) } })
+  const costQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'upgradeCost', args: tokenId !== undefined ? [tokenId] : undefined, chainId: ARC_CHAIN_ID, query: { enabled: tokenId !== undefined && Boolean(CARDS_ADDRESS) } })
+  useEffect(() => {
+    if (!upgradeReceipt.isSuccess) return
+    setUpgrading(false); resetUpgrade()
+    void Promise.all([pointsQ.refetch(), costQ.refetch(), roster.refetch()])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upgradeReceipt.isSuccess])
   const player = target?.kind === 'player' ? getPlayerTemplate(target.templateId) : undefined
   const coach = target?.kind === 'coach' ? getCoachTemplate(target.templateId) : undefined
   const level = target?.info?.level ?? 1
@@ -89,13 +108,51 @@ export function CardDetail({ target, onClose }: { target: DetailTarget | null; o
               <div className="text-sm text-parchment/70">
                 {target.owned ? (
                   <>
-                    {target.info && (target.info.maxed ? 'Max level reached.' : `XP ${target.info.xpInto} / ${target.info.xpNeeded} to level ${level + 1}.`)}
-                    {target.owned.source === 'onchain' ? ` Onchain token #${target.owned.tokenId}. XP and level are offchain.` : ' Demo card: not onchain.'}
+                    {target.kind === 'player' && target.owned.source === 'onchain'
+                      ? `Onchain token #${target.owned.tokenId} · level ${level}/${max} onchain. Win ghost battles to earn soulbound points, then upgrade here. Re-save your ghost team so battles use the new level.`
+                      : <>{target.info && (target.info.maxed ? 'Max level reached.' : `XP ${target.info.xpInto} / ${target.info.xpNeeded} to level ${level + 1}.`)}
+                    {target.owned.source === 'onchain' ? ` Onchain token #${target.owned.tokenId}. Coach XP is offchain.` : ' Demo card: not onchain.'}</>}
                   </>
                 ) : (
                   'Not in your collection. Only the starter pack exists in this prototype, so this card cannot be obtained yet.'
                 )}
               </div>
+              {player && tokenId !== undefined && (
+                <div className="panel-inner space-y-2 p-3 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-gold-hi">⭐ {(pointsQ.data ?? 0n).toString()} soulbound points</span>
+                    <span className="text-parchment/65">Level {level}/{max}</span>
+                  </div>
+                  {level >= max ? (
+                    <p className="text-parchment/70">Max level reached for this rarity.</p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={upgrading || costQ.data === undefined || (pointsQ.data ?? 0n) < (costQ.data ?? 0n)}
+                      className="btn-gold flex min-h-[48px] w-full items-center justify-center rounded-lg px-4 text-sm disabled:opacity-50"
+                      onClick={() => {
+                        setUpgradeError(undefined); setUpgrading(true)
+                        void (async () => {
+                          try {
+                            if (chainId !== ARC_CHAIN_ID) await switchChainAsync({ chainId: ARC_CHAIN_ID })
+                            await writeContractAsync({ address: CARDS_ADDRESS!, abi: cardsAbi, functionName: 'upgradePlayer', args: [tokenId], chainId: ARC_CHAIN_ID })
+                          } catch (e) {
+                            setUpgrading(false)
+                            const m = e instanceof Error ? e.message : String(e)
+                            if (!/reject|denied|cancel/i.test(m)) setUpgradeError(m.slice(0, 180))
+                          }
+                        })()
+                      }}
+                    >
+                      {upgrading ? 'UPGRADING…' : `UPGRADE TO LEVEL ${level + 1} · ⭐${(costQ.data ?? 0n).toString()} POINTS`}
+                    </button>
+                  )}
+                  {(pointsQ.data ?? 0n) < (costQ.data ?? 0n) && level < max && (
+                    <p className="text-xs text-parchment/60">Not enough points yet — win a ghost battle (+⭐10) or draw (+⭐3). Losing costs nothing.</p>
+                  )}
+                  {upgradeError && <p className="text-xs text-red-300">{upgradeError}</p>}
+                </div>
+              )}
             </div>
           </div>
         </div>

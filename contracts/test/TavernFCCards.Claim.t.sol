@@ -4,8 +4,6 @@ pragma solidity ^0.8.20;
 import {TavernFCCardsTestBase, PlainWallet} from "./TavernFCCards.Base.t.sol";
 import {TavernFCCards} from "../TavernFCCards.sol";
 import {Vm} from "forge-std/Vm.sol";
-import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
-import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 
 contract TavernFCCardsClaimTest is TavernFCCardsTestBase {
     // ---------- deployment ----------
@@ -149,49 +147,13 @@ contract TavernFCCardsClaimTest is TavernFCCardsTestBase {
     }
 
     // ---------- tokenURI ----------
-    function _expectedJson(uint256 id, string memory kindName, uint8 tpl, string memory rarity)
-        internal
-        pure
-        returns (bytes memory)
-    {
-        return abi.encodePacked(
-            '{"name":"Tavern FC ',
-            kindName,
-            " Card #",
-            Strings.toString(id),
-            '","description":"A Tavern FC testnet prototype card. ',
-            'XP, levels, and battles are offchain and not stored here.",',
-            '"attributes":[{"trait_type":"Kind","value":"',
-            kindName,
-            '"},{"trait_type":"Template","value":"',
-            Strings.toString(uint256(tpl)),
-            '"},{"trait_type":"Rarity","value":"',
-            rarity,
-            '"},{"trait_type":"Edition","value":"Free Soulbound"}]}'
-        );
-    }
-
-    function test_TokenURI_PlayerDecodesToExpectedJson() public {
+    function test_TokenURI_CompactOnchainJson() public {
         _claim(alice);
-        string memory uri = cards.tokenURI(3);
         assertEq(
-            uri,
-            string.concat(
-                "data:application/json;base64,",
-                Base64.encode(_expectedJson(3, "Player", 2, "Common"))
-            )
-        );
-    }
-
-    function test_TokenURI_CoachDecodesToExpectedJson() public {
-        _claim(alice);
-        string memory uri = cards.tokenURI(8);
-        assertEq(
-            uri,
-            string.concat(
-                "data:application/json;base64,",
-                Base64.encode(_expectedJson(8, "Coach", 1, "Common"))
-            )
+            cards.tokenURI(3),
+            'data:application/json;utf8,{"name":"Tavern FC Card #3","attributes":'
+            '[{"trait_type":"Template","value":2},{"trait_type":"Rarity","value":0},'
+            '{"trait_type":"Level","value":1}]}'
         );
     }
 

@@ -15,7 +15,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
     }
 
     function _commit(address who, bytes32 sec) internal {
-        bytes32 c = cards.dailyCommitment(who, sec, cards.currentDay());
+        bytes32 c = keccak256(abi.encode(who, sec, cards.currentDay()));
         vm.prank(who);
         cards.commitDailyPack(c);
     }
@@ -27,7 +27,7 @@ contract TavernFCCardsDailyTest is TavernFCCardsTestBase {
     }
 
     function test_Daily_RequiresStarter() public {
-        bytes32 c = cards.dailyCommitment(bob, secret, cards.currentDay());
+        bytes32 c = keccak256(abi.encode(bob, secret, cards.currentDay()));
         vm.prank(bob);
         vm.expectRevert(TavernFCCards.StarterPackRequired.selector);
         cards.commitDailyPack(c);

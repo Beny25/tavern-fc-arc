@@ -1,5 +1,5 @@
 import { ConnectKitButton } from 'connectkit'
-import { AlertTriangle, Wallet } from 'lucide-react'
+import { AlertTriangle, Droplets, Wallet } from 'lucide-react'
 import { useAccount, useSwitchChain } from 'wagmi'
 import { ARC_CHAIN_ID, CHAIN_NAME } from '@/lib/contract'
 
@@ -20,6 +20,17 @@ export function WalletButton() {
           {isPending ? 'Switching...' : `Switch to ${CHAIN_NAME}`}
         </button>
       )}
+      <a
+        href="https://faucet.circle.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs"
+        aria-label="Get Arc Testnet USDC from the official Circle faucet"
+      >
+        <Droplets size={14} className="text-gold-hi" />
+        <span className="hidden min-[420px]:inline">Get testnet faucet</span>
+        <span className="min-[420px]:hidden">Faucet</span>
+      </a>
       <ConnectKitButton.Custom>
         {({ isConnected: connected, show, truncatedAddress, isConnecting }) => (
           <button

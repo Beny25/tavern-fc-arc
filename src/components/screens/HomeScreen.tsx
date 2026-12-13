@@ -70,8 +70,8 @@ export function HomeScreen() {
         </div>
       </section>
 
-      <LazyOnVisible><V3Panels section="packs" /></LazyOnVisible>
       <LazyOnVisible><DailyPackPanel /></LazyOnVisible>
+      <LazyOnVisible><V3Panels section="packs" /></LazyOnVisible>
 
       <PrototypeStatus mode={mode} />
 

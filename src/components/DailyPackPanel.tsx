@@ -18,7 +18,7 @@ export function DailyPackPanel() {
     : daily.phase === 'wallet' ? 'CONFIRM IN WALLET...' : 'CONFIRMING...'
 
   return (
-    <section className="panel p-5 sm:p-6" aria-labelledby="daily-pack">
+    <section className="panel p-4 sm:p-5" aria-labelledby="daily-pack">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="daily-pack" className="flex items-center gap-2 font-display text-lg font-extrabold tracking-wide text-cream">
           <Gift className="text-gold-hi" /> Free daily pack
@@ -30,15 +30,11 @@ export function DailyPackPanel() {
         )}
       </div>
       <p className="mt-1 text-sm text-parchment/75">
-        One free soulbound player card every UTC day. Honest fixed odds in the contract:
-        Common 60% · Rare 28% · Epic 10% · Legendary 2%. Day 7 of a streak also mints a Rare coach.
-        Cards can never be transferred or sold. You only pay Arc Testnet gas (test USDC).
-      </p>
-      <p className="mt-1 text-xs text-parchment/55">
-        Two steps: commit, wait a few seconds, then reveal on this same device. An unrevealed pack is forfeited — no re-roll.
+        Free soulbound card daily (UTC) · odds 60/28/10/2 · day-7 streak mints a Rare coach · gas only.
+        Commit, then reveal on this device — unrevealed packs are forfeited, no re-roll.
       </p>
       {daily.error && <div className="mt-3"><ErrorNote>{daily.error}</ErrorNote></div>}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div className="mt-3 flex flex-wrap items-center gap-3">
         {daily.readError && !s ? (
           <span className="flex flex-wrap items-center gap-3 text-sm text-ember">
             Could not read daily pack status (RPC issue).

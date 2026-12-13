@@ -1,4 +1,4 @@
-import { Ghost, Play, RotateCcw, Save, ShieldAlert, Swords, Trophy } from 'lucide-react'
+import { FastForward, Ghost, Play, RotateCcw, Save, ShieldAlert, Swords, Trophy, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { encodeAbiParameters, keccak256, type Address, type Hex } from 'viem'
 import {
@@ -10,6 +10,8 @@ import { TeamLogo } from '@/components/TeamLogo'
 import { COACH_TEMPLATES } from '@/game/data/coaches'
 import { PLAYER_TEMPLATES } from '@/game/data/players'
 import { computeBattleRounds, deriveBattleSeed, type BattleOutcome } from '@/game/battle'
+import { battleCommentary } from '@/game/commentary'
+import { speakCommentary, stopCommentary } from '@/lib/commentaryAudio'
 import { friendlyError } from '@/hooks/useStarterClaim'
 import { ARC_CHAIN_ID, CARDS_ADDRESS, cardsAbi, txUrl } from '@/lib/contract'
 import { isValidDailySecret, pickDailySecret } from '@/lib/daily'
@@ -64,6 +66,9 @@ export function GhostArena() {
   const [shownRounds, setShownRounds] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [recorded, setRecorded] = useState<RecordedResult>()
+  const [selected, setSelected] = useState<string>()
+  const [audioOn, setAudioOn] = useState(() => localStorage.getItem('tavernfc.commentary-audio') === '1')
+  const [showResult, setShowResult] = useState(false)
   const handled = useRef<string>()
 
   const enabled = mode === 'wallet' && !!address && !!CARDS_ADDRESS
@@ -152,12 +157,27 @@ export function GhostArena() {
       { players: [...battle.defenderTemplates], coachTemplate: battle.defenderCoach, formation: battle.defenderFormation })
   }, [battle, secret, futureHash, pendingId])
 
+  const defenderName = defenderTeamQ.data?.[2] ? defenderTeamQ.data[0] : battle ? short(battle.defender) : ''
+  const commentary = useMemo(() => outcome && battle
+    ? battleCommentary(outcome, [...battle.challengerTemplates], [...battle.defenderTemplates], 'Your Tavern', defenderName || 'the Ghosts')
+    : [], [outcome, battle, defenderName])
+  const playbackDone = Boolean(outcome && shownRounds >= outcome.rounds.length)
+  const currentLine = commentary[Math.min(shownRounds, commentary.length - 1)]
+
+  useEffect(() => {
+    if (!selected && opponents[0]) setSelected(opponents[0].owner)
+  }, [opponents, selected])
   useEffect(() => {
     if (!playing || !outcome) return
-    if (shownRounds >= outcome.rounds.length) { setPlaying(false); return }
-    const t = setTimeout(() => setShownRounds((n) => n + 1), 650)
+    if (shownRounds >= outcome.rounds.length) { setPlaying(false); setShowResult(true); return }
+    const t = setTimeout(() => setShownRounds((n) => n + 1), 1150)
     return () => clearTimeout(t)
   }, [playing, shownRounds, outcome])
+  useEffect(() => {
+    if (!audioOn || !playing || !currentLine) return
+    speakCommentary(currentLine.text, currentLine.goal)
+  }, [audioOn, playing, shownRounds, currentLine])
+  useEffect(() => () => stopCommentary(), [])
 
   async function send(label: string, fn: () => Promise<unknown>) {
     setError(undefined); setBusy(true); setAction(label)
@@ -178,7 +198,7 @@ export function GhostArena() {
       if (receipt.data?.status === 'reverted') {
         setError('The transaction reverted onchain. Check the battle status below and try again.')
       } else if (action === 'reveal' && outcome && pendingId !== undefined && battle) {
-        setRecorded({ battleId: pendingId, hash, outcome, defender: battle.defender })
+        setRecorded({ battleId: pendingId, hash, outcome, defender: battle.defender }); setShowResult(true)
         if (address) localStorage.removeItem(battleKey(address, battle.nonce))
       }
       await Promise.all([countQ.refetch(), teamsQ.refetch(), mineQ.refetch(), pendingQ.refetch(), nonceQ.refetch(), recordQ.refetch(), battleQ.refetch()])
@@ -221,26 +241,35 @@ export function GhostArena() {
     args: [pendingId], chainId: ARC_CHAIN_ID,
   }))
 
+  const kickOff = () => { setShowResult(false); setShownRounds(0); setPlaying(true) }
+  const skipPlayback = () => { stopCommentary(); setPlaying(false); setShownRounds(outcome?.rounds.length ?? 10); setShowResult(true) }
+  const toggleAudio = () => setAudioOn((v) => { localStorage.setItem('tavernfc.commentary-audio', v ? '0' : '1'); if (v) stopCommentary(); return !v })
   const record = recordQ.data
-  const defenderName = defenderTeamQ.data?.[2] ? defenderTeamQ.data[0] : battle ? short(battle.defender) : ''
 
   return (
     <section className="panel mb-6 p-5 sm:p-6" aria-labelledby="ghost-arena">
       <div className="mb-1 flex items-center gap-2">
         <Ghost size={22} className="text-gold-hi" aria-hidden />
-        <h2 id="ghost-arena" className="font-display text-xl font-extrabold text-cream">Ghost Arena — async battles</h2>
+        <h2 id="ghost-arena" className="font-display text-xl font-extrabold text-cream">Arena — Ghost Battle</h2>
       </div>
       <p className="max-w-3xl text-sm text-parchment/75">
-        Save a frozen snapshot of your team onchain, then challenge another wallet&apos;s saved
-        ghost team while they are offline. The contract locks both snapshots, mixes your secret
-        with a future block hash, and <strong className="text-cream">recomputes the score itself</strong> —
-        a fake result reverts. No stakes, no rewards, testnet only.
+        One flow: <strong className="text-cream">choose a ghost → commit onchain → kick off</strong> the
+        offchain replay with English commentary → confirm the final result onchain. The contract locks
+        both snapshots and <strong className="text-cream">recomputes the score itself</strong> — a fake result reverts.
       </p>
 
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-bold tracking-wide">
+        {['1 CHOOSE GHOST', '2 COMMIT ONCHAIN', '3 KICK OFF', '4 CONFIRM RESULT'].map((step, i) => (
+          <span key={step} className={`rounded-full px-3 py-1.5 ${(!battle && i < 2) || (battle && !playbackDone && i === 2) || (playbackDone && i === 3) ? 'bg-gold text-black' : 'bg-black/35 text-parchment/65'}`}>{step}</span>
+        ))}
+        <button type="button" onClick={toggleAudio} aria-pressed={audioOn}
+          className="ml-auto flex min-h-[44px] items-center gap-2 rounded-full bg-black/35 px-3 text-parchment/80">
+          {audioOn ? <Volume2 size={16} /> : <VolumeX size={16} />} COMMENTARY {audioOn ? 'ON' : 'OFF'}
+        </button>
+      </div>
       {mode === 'demo' || !address ? (
         <p className="mt-4 rounded-lg border border-gold/25 bg-black/30 px-4 py-3 text-sm text-parchment/80">
-          Ghost battles need a connected wallet on Arc Testnet. Demo cards and the bot match below
-          stay offchain practice.
+          Ghost battles need a connected wallet on Arc Testnet. Connect a wallet, save your ghost, then pick an opponent here.
         </p>
       ) : (
         <>
@@ -315,29 +344,44 @@ export function GhostArena() {
                           {shownRounds === 0 ? '10 rounds, replayable from the seed' : `after round ${shownRounds} of 10`}
                         </div>
                       </div>
+                      {currentLine && (
+                        <div className="rounded-lg border border-gold/25 bg-black/35 px-4 py-3" aria-live="polite">
+                          <div className="text-[11px] font-extrabold tracking-widest text-gold">COMMENTARY · {playbackDone ? '90' : currentLine.minute}&apos;</div>
+                          <p className="mt-1 text-[15px] leading-relaxed text-cream">{playbackDone ? commentary[commentary.length - 1]?.text : currentLine.text}</p>
+                        </div>
+                      )}
                       {shownRounds > 0 && (
-                        <ul className="space-y-1 text-[13px] text-parchment/75">
-                          {outcome.rounds.slice(0, shownRounds).map((r) => (
-                            <li key={r.round}>
-                              Round {r.round + 1}: {r.homeGoal ? '⚽ you score' : 'your chance missed'} · {r.awayGoal ? '⚽ they score' : 'their chance missed'}
-                              {' '}({r.homeScore}:{r.awayScore})
-                            </li>
+                        <ul className="max-h-36 space-y-1 overflow-y-auto text-[13px] text-parchment/70">
+                          {commentary.slice(1, shownRounds + 1).map((line) => (
+                            <li key={line.round}><span className="text-gold-hi">{line.minute}&apos;</span> {line.text}</li>
                           ))}
                         </ul>
                       )}
                       <div className="flex flex-wrap gap-2">
-                        <button type="button" className="btn-ghost flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-sm"
-                          onClick={() => { setShownRounds(0); setPlaying(true) }}>
-                          {shownRounds === 0 ? <Play size={15} aria-hidden /> : <RotateCcw size={15} aria-hidden />}
-                          {shownRounds === 0 ? 'PLAY BATTLE' : 'REPLAY'}
-                        </button>
-                        <button type="button" disabled={busy} className="btn-gold min-h-[44px] rounded-lg px-4 text-sm" onClick={reveal}>
-                          {busy && action === 'reveal' ? 'RECORDING…' : `RECORD RESULT ONCHAIN (${outcome.homeGoals}:${outcome.awayGoals})`}
-                        </button>
+                        {!playing && !playbackDone && (
+                          <button type="button" className="btn-gold flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-lg px-5 text-base" onClick={kickOff}>
+                            <Play size={18} aria-hidden /> KICK OFF
+                          </button>
+                        )}
+                        {playing && (
+                          <button type="button" className="btn-ghost flex min-h-[48px] items-center gap-2 rounded-lg px-4 text-sm" onClick={skipPlayback}>
+                            <FastForward size={16} aria-hidden /> SKIP TO FULL TIME
+                          </button>
+                        )}
+                        {playbackDone && (
+                          <>
+                            <button type="button" className="btn-ghost flex min-h-[48px] items-center gap-2 rounded-lg px-4 text-sm" onClick={kickOff}>
+                              <RotateCcw size={15} aria-hidden /> REPLAY
+                            </button>
+                            <button type="button" className="btn-gold min-h-[48px] flex-1 rounded-lg px-4 text-sm" onClick={() => setShowResult(true)}>
+                              CONFIRM RESULT ONCHAIN
+                            </button>
+                          </>
+                        )}
                       </div>
                       <p className="text-xs text-parchment/55">
-                        The contract recomputes this exact score from the seed + locked snapshots;
-                        if the claimed score differed, the transaction would revert.
+                        Replay is deterministic from the locked seed + snapshots. At full time a popup asks you
+                        to confirm the final score onchain; the contract recomputes it and rejects a fake score.
                       </p>
                     </>
                   )}
@@ -378,7 +422,7 @@ export function GhostArena() {
                   const rec = oppMetaQ.data?.[i * 2 + 1]?.result as readonly [bigint, bigint, bigint] | undefined
                   const name = teamMeta?.[2] ? teamMeta[0] : short(g.owner)
                   return (
-                    <div key={g.owner} className="panel-inner flex gap-3 p-4">
+                    <div key={g.owner} className={`panel-inner flex gap-3 p-4 ${selected === g.owner ? 'outline outline-2 outline-gold' : ''}`}>
                       {teamMeta?.[2] && <TeamLogo logoId={teamMeta[1]} size={46} />}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -392,11 +436,17 @@ export function GhostArena() {
                         <p className="text-[13px] text-parchment/60">
                           {g.playerTemplates.map((t, s) => `${SLOT_LABELS[s]} ${PLAYER_TEMPLATES[t]?.name} (${PLAYER_TEMPLATES[t]?.rarity})`).join(' · ')}
                         </p>
-                        <button type="button" disabled={busy || !myGhost || pendingId !== undefined}
-                          className="btn-gold mt-2 flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-sm disabled:opacity-40"
-                          onClick={() => challenge(g.owner)}>
-                          <Swords size={15} aria-hidden /> {busy && action === 'start' ? 'STARTING…' : 'CHALLENGE GHOST'}
-                        </button>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button type="button" aria-pressed={selected === g.owner}
+                            className="btn-ghost min-h-[44px] rounded-lg px-4 text-sm" onClick={() => setSelected(g.owner)}>
+                            {selected === g.owner ? 'SELECTED ✓' : 'CHOOSE GHOST'}
+                          </button>
+                          <button type="button" disabled={busy || !myGhost || pendingId !== undefined || selected !== g.owner}
+                            className="btn-gold flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-sm disabled:opacity-40"
+                            onClick={() => challenge(g.owner)}>
+                            <Swords size={15} aria-hidden /> {busy && action === 'start' ? 'COMMITTING…' : 'COMMIT ONCHAIN'}
+                          </button>
+                        </div>
                         {!myGhost && <p className="mt-1 text-xs text-parchment/55">Save your ghost team first.</p>}
                         {pendingId !== undefined && <p className="mt-1 text-xs text-parchment/55">Finish your pending battle first.</p>}
                       </div>
@@ -410,6 +460,36 @@ export function GhostArena() {
             )}
           </div>
         </>
+      )}
+
+      {showResult && (recorded || (outcome && playbackDone)) && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Battle result">
+          <div className="panel w-full max-w-md p-5 text-center">
+            <div className="flex justify-end">
+              <button type="button" aria-label="Close result" className="btn-ghost flex h-11 w-11 items-center justify-center rounded-full" onClick={() => setShowResult(false)}><X size={18} /></button>
+            </div>
+            <div className="text-xs font-extrabold tracking-widest text-gold">{recorded ? 'RESULT RECORDED ONCHAIN' : 'FULL TIME — CONFIRM RESULT'}</div>
+            <div className="mt-2 font-display text-5xl font-black text-cream">
+              {(recorded?.outcome ?? outcome)!.homeGoals} : {(recorded?.outcome ?? outcome)!.awayGoals}
+            </div>
+            <p className="mt-2 text-sm text-parchment/80">
+              {(recorded?.outcome ?? outcome)!.winner === 1 ? 'You win 🏆' : (recorded?.outcome ?? outcome)!.winner === 2 ? 'Ghost wins' : 'Draw'}
+              {recorded ? ' · verified by the contract.' : ' · The contract will recompute this score from the locked seed.'}
+            </p>
+            {recorded ? (
+              <a className="btn-gold mt-4 flex min-h-[52px] items-center justify-center rounded-lg px-5" href={txUrl(recorded.hash)} target="_blank" rel="noopener noreferrer">VIEW RESULT TRANSACTION ↗</a>
+            ) : (
+              <button type="button" disabled={busy} className="btn-gold mt-4 min-h-[56px] w-full rounded-lg px-5 text-base" onClick={reveal}>
+                {busy && action === 'reveal' ? 'CONFIRMING ONCHAIN…' : 'CONFIRM FINAL RESULT ONCHAIN'}
+              </button>
+            )}
+            {outcome && (
+              <button type="button" className="btn-ghost mt-2 min-h-[48px] w-full rounded-lg px-5 text-sm" onClick={kickOff}>
+                REPLAY BATTLE
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       <div className="mt-5 flex gap-2 rounded-lg border border-gold/20 bg-black/25 px-4 py-3 text-[13px] leading-relaxed text-parchment/70">

@@ -238,3 +238,19 @@ describe('ghost battle mirror (contract computeBattleScore)', () => {
     expect(wins).toBeGreaterThan(losses)
   })
 })
+
+import { battleCommentary } from '../src/game/commentary'
+describe('battle commentary', () => {
+  test('deterministic English lines cover kickoff, goals and full time', () => {
+    const seed = '0x1111111111111111111111111111111111111111111111111111111111111111' as const
+    const outcome = computeBattleRounds(seed,
+      { players: [5, 4, 2, 3, 0], coachTemplate: 0, formation: 0 },
+      { players: [5, 4, 2, 3, 1], coachTemplate: 1, formation: 1 })
+    const lines = battleCommentary(outcome, [5, 4, 2, 3, 0], [5, 4, 2, 3, 1], 'Bandit FC', 'Crooked Crow')
+    expect(lines).toHaveLength(12)
+    expect(lines[0].text).toContain('Kick-off')
+    expect(lines.some((l) => l.goal && l.text.includes('GOAL'))).toBe(true)
+    expect(lines[11].text).toContain('Full time')
+    expect(battleCommentary(outcome, [5, 4, 2, 3, 0], [5, 4, 2, 3, 1], 'Bandit FC', 'Crooked Crow')).toEqual(lines)
+  })
+})

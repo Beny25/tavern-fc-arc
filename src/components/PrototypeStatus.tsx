@@ -14,7 +14,7 @@ const ONCHAIN = [
 const OFFCHAIN = [
   'XP and leveling (saved in this browser)',
   'Team selection, formation and coach tactics (until saved as a ghost snapshot)',
-  'Bot practice opponent and its auto-battle simulation',
+  'English battle commentary playback (optional browser voice + synthesized crowd; result still contract-verified)',
   'Battle round playback (deterministic replay from the onchain seed)',
   'Commentary, stats and match record',
 ]

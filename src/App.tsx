@@ -20,7 +20,7 @@ const SCREENS: Record<View, ComponentType> = {
   marketplace: MarketplaceScreen,
 }
 
-const GATED: View[] = ['collection', 'team', 'arena']
+const GATED: View[] = ['collection', 'team'] // Arena shows its own one-flow connect/save-ghost states
 
 function Screens() {
   const { view, mode } = useGame()

@@ -1,6 +1,6 @@
 import { FastForward, Ghost, Play, RotateCcw, Save, ShieldAlert, Swords, Trophy, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { encodeAbiParameters, keccak256, type Address, type Hex } from 'viem'
+import { encodeAbiParameters, keccak256, parseEventLogs, type Address, type Hex } from 'viem'
 import {
   useAccount, useBlockNumber, usePublicClient, useReadContract, useReadContracts,
   useSwitchChain, useWaitForTransactionReceipt, useWriteContract,
@@ -43,7 +43,16 @@ function battleError(e: unknown): string {
   return friendlyError(e)
 }
 
-interface RecordedResult { battleId: bigint; hash: string; outcome: BattleOutcome; defender: string }
+interface RecordedResult { battleId: bigint; hash: string; outcome: BattleOutcome; defender: string; pointsAwarded: bigint }
+
+/** Actual points text: the contract may award 0 on a same-pair rematch
+ *  (pair already earned today) or at the 30/day cap, so never promise +10. */
+function pointsText(winner: number, awarded?: bigint): string {
+  if (winner === 2) return 'ghost wins, you earn 0 and pay nothing'
+  if (awarded === undefined) return winner === 1 ? 'you win 🏆 — up to +⭐10 soulbound points' : 'draw — up to +⭐3 soulbound points'
+  if (awarded > 0n) return `${winner === 1 ? 'you win 🏆' : 'draw'} +⭐${awarded.toString()} soulbound points`
+  return `${winner === 1 ? 'you win 🏆' : 'draw'}, but +⭐0 points — this pair already earned points today (same-pair once/day) or the ⭐30/day cap is reached. Challenge a different ghost, or rematch tomorrow (UTC).`
+}
 
 /**
  * Async PvC ghost-team battles (v4). Save a frozen snapshot of your legal
@@ -81,6 +90,7 @@ export function GhostArena() {
   const pendingQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'pendingBattleOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled, refetchInterval: 10_000 } })
   const nonceQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'battleNonce', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled } })
   const recordQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'battleRecordOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled, refetchInterval: 20_000 } })
+  const pointsQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'pointsOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled, refetchInterval: 20_000 } })
   const pendingId = pendingQ.data?.[0] ? pendingQ.data[1] : undefined
   const battleQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'battleOf', args: pendingId !== undefined ? [pendingId] : undefined, chainId: ARC_CHAIN_ID, query: { enabled: enabled && pendingId !== undefined, refetchInterval: 10_000 } })
   const battle = battleQ.data
@@ -202,10 +212,18 @@ export function GhostArena() {
       if (receipt.data?.status === 'reverted') {
         setError('The transaction reverted onchain. Check the battle status below and try again.')
       } else if (action === 'reveal' && outcome && pendingId !== undefined && battle) {
-        setRecorded({ battleId: pendingId, hash, outcome, defender: battle.defender }); setShowResult(true)
+        // Actual award from the receipt logs: a same-pair rematch today (or
+        // the daily cap) awards 0 even on a win — show that, not +10.
+        let pointsAwarded = 0n
+        try {
+          for (const log of parseEventLogs({ abi: cardsAbi, eventName: 'PointsAwarded', logs: receipt.data?.logs ?? [] })) {
+            if (address && log.args.player.toLowerCase() === address.toLowerCase()) pointsAwarded += log.args.amount
+          }
+        } catch { /* fall through with 0; points refetch below shows balance */ }
+        setRecorded({ battleId: pendingId, hash, outcome, defender: battle.defender, pointsAwarded }); setShowResult(true)
         if (address) localStorage.removeItem(battleKey(address, battle.nonce))
       }
-      await Promise.all([countQ.refetch(), teamsQ.refetch(), mineQ.refetch(), pendingQ.refetch(), nonceQ.refetch(), recordQ.refetch(), battleQ.refetch()])
+      await Promise.all([countQ.refetch(), teamsQ.refetch(), mineQ.refetch(), pendingQ.refetch(), nonceQ.refetch(), recordQ.refetch(), pointsQ.refetch(), battleQ.refetch()])
       setBusy(false); reset()
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,7 +276,7 @@ export function GhostArena() {
       </div>
       <p className="max-w-3xl text-sm text-parchment/75">
         One flow: <strong className="text-cream">choose a ghost → commit onchain → kick off</strong> the
-        offchain replay with English commentary → confirm the final result onchain. Win = ⭐10 soulbound points, draw = ⭐3 each, loss = 0 and you pay nothing — no stake, not gambling. Points upgrade your players onchain. Only free soulbound cards can be fielded — premium cards are optional collectible/tradable extras and cannot enter the Arena. The contract locks
+        offchain replay with English commentary → confirm the final result onchain. Win = ⭐10 soulbound points, draw = ⭐3 each, loss = 0 and you pay nothing — no stake, not gambling. Anti-farm: the same pair only earns points once per UTC day (cap ⭐30/day), so a same-ghost rematch today can win the match yet award +⭐0 — challenge a different ghost for points. Points upgrade your players onchain. Only free soulbound cards can be fielded — premium cards are optional collectible/tradable extras and cannot enter the Arena. The contract locks
         both snapshots and <strong className="text-cream">recomputes the score itself</strong> — a fake result reverts.
       </p>
 
@@ -300,7 +318,7 @@ export function GhostArena() {
               {record && (
                 <p className="mt-2 flex items-center gap-1.5 text-sm text-parchment/75">
                   <Trophy size={14} className="text-gold-hi" aria-hidden />
-                  Ghost record: {record[0].toString()}W · {record[1].toString()}L · {record[2].toString()}D
+                  Ghost record: {record[0].toString()}W · {record[1].toString()}L · {record[2].toString()}D · ⭐ {(pointsQ.data ?? 0n).toString()} soulbound points
                 </p>
               )}
               {!complete || !lineup ? (
@@ -403,7 +421,7 @@ export function GhostArena() {
                   <p>
                     Battle #{recorded.battleId.toString()} recorded onchain:{' '}
                     <strong className="text-cream">{recorded.outcome.homeGoals}:{recorded.outcome.awayGoals}</strong>{' '}
-                    {recorded.outcome.winner === 1 ? '— you win 🏆 +⭐10 points' : recorded.outcome.winner === 2 ? '— ghost wins, you earn 0 and pay nothing' : '— draw +⭐3 points'}
+                    {'— ' + pointsText(recorded.outcome.winner, recorded.pointsAwarded)}
                   </p>
                   <a className="text-gold-hi underline-offset-2 hover:underline" href={txUrl(recorded.hash)} target="_blank" rel="noopener noreferrer">
                     View result transaction ↗
@@ -479,7 +497,7 @@ export function GhostArena() {
               {(recorded?.outcome ?? outcome)!.homeGoals} : {(recorded?.outcome ?? outcome)!.awayGoals}
             </div>
             <p className="mt-2 text-sm text-parchment/80">
-              {(recorded?.outcome ?? outcome)!.winner === 1 ? 'You win 🏆 +⭐10 soulbound points' : (recorded?.outcome ?? outcome)!.winner === 2 ? 'Ghost wins — you earn 0 points and pay nothing' : 'Draw +⭐3 soulbound points'}
+              {pointsText((recorded?.outcome ?? outcome)!.winner, recorded?.pointsAwarded)}
               {recorded ? ' · verified by the contract.' : ' · The contract will recompute this score from the locked seed.'}
             </p>
             {recorded ? (

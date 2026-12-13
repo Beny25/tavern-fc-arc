@@ -63,7 +63,11 @@ Arc Studio prototype that was then audited and reworked.
    loser pays nothing. There is no stake and no wager — this is not gambling.
    Points have no transfer function: they cannot be sold, moved or bet.
    Anti-farm: the same pair earns points once per UTC day, capped at ⭐30/day
-   per player; forfeits award no points.
+   per player; forfeits award no points. That includes a loss first: if the
+   ghost beat you today (ghost +⭐10), a winning rematch against the same
+   ghost the same UTC day records the win but awards +⭐0 — challenge a
+   different ghost for points, or rematch tomorrow. The result popup shows
+   the actual PointsAwarded amount from the transaction receipt.
 6. **Upgrade players**: spend points in a player card's detail view to raise
    its onchain level (cost ⭐10 × current level; max level by rarity
    10/15/20/25). Each level adds +1 to every stat in battle scoring

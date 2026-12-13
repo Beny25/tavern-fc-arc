@@ -18,6 +18,7 @@ import { WagmiProvider } from 'wagmi'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { config } from './config'
+import { wasWalletExplicitlyDisconnected } from './lib/walletDisconnect'
 import App from './App'
 import { installShareSync } from './lib/share'
 import './index.css'
@@ -67,7 +68,7 @@ installShareSync()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <WagmiProvider config={config}>
+    <WagmiProvider config={config} reconnectOnMount={!wasWalletExplicitlyDisconnected()}>
       <QueryClientProvider client={queryClient}>
         <App />
         <StudioWatermark />

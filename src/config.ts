@@ -6,7 +6,7 @@
  * public id as GenLayer Tavern FC); VITE_WALLETCONNECT_PROJECT_ID overrides
  * it. The site's domain must be in that Reown project's allowed domains.
  */
-import { http, createConfig } from 'wagmi'
+import { createStorage, http, createConfig } from 'wagmi'
 import { arcTestnet } from './lib/arcChain'
 import { injected, walletConnect } from 'wagmi/connectors'
 import { ARC_RPC_URL } from './lib/contract'
@@ -19,6 +19,7 @@ export const WALLET_CONNECT_ENABLED = Boolean(projectId)
 export const config = createConfig({
   chains: [arcTestnet],
   pollingInterval: 15_000,
+  storage: createStorage({ storage: typeof window !== 'undefined' ? window.localStorage : undefined, key: 'tavernfc.wagmi' }),
   connectors: [
     injected(),
     ...(projectId

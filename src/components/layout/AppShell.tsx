@@ -30,11 +30,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const active: View = view === 'starter' ? 'home' : view === 'results' ? 'arena' : view
   return (
     <div className="tavern-bg min-h-dvh pb-24">
-      <div className="border-b border-gold/20 bg-black/60 px-4 py-1.5 text-center text-[12px] font-bold tracking-wide text-gold-hi">
-        {mode === 'demo'
-          ? 'DEMO MODE: local practice cards on this device. Not onchain.'
-          : 'ARC TESTNET PROTOTYPE: test assets only, no real funds. XP, levels and matches are offchain.'}
-      </div>
       <header className="sticky top-0 z-30 border-b border-gold/20 bg-coal/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
           <button type="button" onClick={() => navigate('home')} aria-label="Tavern FC home" className="min-h-[44px]">
@@ -63,6 +58,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 pb-8 text-xs text-parchment/55">
         <span>Masked-bandit Robin Hood rules: fair for ordinary people, and the tavern takes nothing.</span>
+        <span className="order-3 w-full text-[11px] text-parchment/45 sm:order-none sm:w-auto">
+          {mode === 'demo'
+            ? 'Demo mode: local practice cards on this device, not onchain.'
+            : 'Arc Testnet: test assets only, no real funds. XP, levels and matches are offchain.'}
+        </span>
         <span className="flex gap-4">
           <a className="underline-offset-2 hover:text-gold-hi hover:underline" href="https://github.com/Beny25/tavern-fc-arc" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a className="underline-offset-2 hover:text-gold-hi hover:underline" href="https://x.com/alidepok1" target="_blank" rel="noopener noreferrer">X (Twitter)</a>

@@ -50,19 +50,23 @@ export function TeamIdentity(){
    :team&&<button type="button" onClick={()=>setOpen(true)} className="btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-gold-hi">
       <Plus size={14}/> Create team
     </button>}
-  {open&&team&&!team.exists&&<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Create your Tavern team">
-   <div className="panel max-h-[92dvh] w-full max-w-md overflow-y-auto p-5 sm:p-6">
-    <div className="flex items-start justify-between gap-3">
-     <h2 className="font-display text-xl font-extrabold text-cream">Create your Tavern Team</h2>
-     <button type="button" aria-label="Later" onClick={dismiss} className="rounded-lg p-2 text-parchment/70 hover:text-cream"><X size={20}/></button>
+  {open&&team&&!team.exists&&<div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/80 p-2 [touch-action:pan-y] sm:p-4" role="dialog" aria-modal="true" aria-label="Create your Tavern team">
+   <div className="panel mx-auto my-2 flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden p-4 [content-visibility:visible] sm:my-6 sm:max-h-[calc(100dvh-3rem)] sm:p-6">
+    <div className="flex shrink-0 items-start justify-between gap-3">
+     <h2 className="font-display text-lg font-extrabold text-cream sm:text-xl">Create your Tavern Team</h2>
+     <button type="button" aria-label="Later" onClick={dismiss} className="-mr-1 -mt-1 rounded-lg p-2 text-parchment/70 hover:text-cream"><X size={20}/></button>
     </div>
-    <p className="mt-2 text-sm text-parchment/75">One team per wallet, saved onchain. Name 3–20 characters, letters, numbers and single spaces only. No symbols. Unique — first come, first served.</p>
-    <input value={name} onChange={e=>setName(e.target.value)} maxLength={20} placeholder="Bandit FC" autoFocus className="mt-4 w-full rounded-xl border border-gold/30 bg-black/50 px-4 py-3 text-cream outline-none"/>
-    <div className="mt-1 text-right text-xs text-parchment/50">{name.length}/20</div>
-    <div className="mt-2 flex flex-wrap gap-3">{TEAM_LOGOS.map((l,i)=><button key={l.name} type="button" title={l.name} aria-pressed={logoId===i} onClick={()=>setLogoId(i)} className={`rounded-2xl p-1 ${logoId===i?'ring-2 ring-gold-hi':'opacity-70'}`}><TeamLogo logoId={i}/></button>)}</div>
-    {error&&<div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
-    <button disabled={!validName||busy} className="btn-gold mt-5 min-h-[52px] w-full rounded-xl px-8" onClick={()=>void create()}>{busy?<Spinner className="h-5 w-5"/>:'CREATE TEAM'}</button>
-    <button type="button" onClick={dismiss} className="mt-2 min-h-[44px] w-full text-sm text-parchment/65 hover:text-cream">Later — remind me</button>
+    <div className="min-h-0 overflow-y-auto overscroll-contain pr-0.5 [touch-action:pan-y]">
+     <p className="mt-1 text-[13px] leading-snug text-parchment/75 sm:text-sm">One team per wallet, saved onchain. Name 3–20 characters, letters, numbers and single spaces only. No symbols. Unique.</p>
+     <input value={name} onChange={e=>setName(e.target.value)} maxLength={20} placeholder="Bandit FC" autoComplete="off" className="mt-3 min-h-[48px] w-full rounded-xl border border-gold/30 bg-black/50 px-4 py-2.5 text-base text-cream outline-none"/>
+     <div className="mt-1 text-right text-xs text-parchment/50">{name.length}/20</div>
+     <div className="mt-1 grid grid-cols-4 justify-items-center gap-2">{TEAM_LOGOS.map((l,i)=><button key={l.name} type="button" title={l.name} aria-label={l.name} aria-pressed={logoId===i} onClick={()=>setLogoId(i)} className={`min-h-[52px] min-w-[52px] rounded-2xl p-1 ${logoId===i?'ring-2 ring-gold-hi':'opacity-70'}`}><TeamLogo logoId={i} size={44}/></button>)}</div>
+     {error&&<div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
+    </div>
+    <div className="shrink-0 pt-3">
+     <button disabled={!validName||busy} className="btn-gold min-h-[50px] w-full rounded-xl px-8" onClick={()=>void create()}>{busy?<Spinner className="h-5 w-5"/>:'CREATE TEAM'}</button>
+     <button type="button" onClick={dismiss} className="mt-1 min-h-[42px] w-full text-sm text-parchment/65 hover:text-cream">Later — remind me</button>
+    </div>
    </div>
   </div>}
  </>

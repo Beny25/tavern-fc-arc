@@ -1,6 +1,5 @@
-import { motion } from 'framer-motion'
 import { PackageOpen } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CardDetail, type DetailTarget } from '@/components/cards/CardDetail'
 import { CoachCard } from '@/components/cards/CoachCard'
 import { PlayerCard } from '@/components/cards/PlayerCard'
@@ -19,6 +18,8 @@ export function CollectionScreen() {
   const [tab, setTab] = useState<Tab>('players')
   const [rarity, setRarity] = useState<Rarity | 'All'>('All')
   const [detail, setDetail] = useState<DetailTarget | null>(null)
+  const [visible, setVisible] = useState(12)
+  useEffect(() => { setVisible(12) }, [tab, rarity])
 
   const owned = useMemo(() => [...cardById.values()], [cardById])
   const playersOwned = new Set(owned.filter((c) => c.kind === 'player').map((c) => c.templateId)).size
@@ -59,25 +60,34 @@ export function CollectionScreen() {
       {entries.length === 0 ? (
         <p className="py-12 text-center text-parchment/60">No cards match this filter.</p>
       ) : (
-        <motion.div layout className="grid grid-cols-2 justify-items-center gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {entries.map(({ t, card }, i) => {
+        <>
+        <div className="grid grid-cols-2 justify-items-center gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {entries.slice(0, visible).map(({ t, card }) => {
             const info = card ? levelOf(card) : undefined
             const r = card?.rarity ?? t.rarity
             const open = () => setDetail({ kind: tab === 'players' ? 'player' : 'coach', templateId: t.id, rarity: r, owned: card, info })
             return (
-              <motion.div key={card?.instanceId ?? `${tab}-${t.id}`} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.4) }}>
+              <div key={card?.instanceId ?? `${tab}-${t.id}`} className="collection-card w-full max-w-[188px]">
                 {tab === 'players' ? (
                   <PlayerCard
                     template={PLAYER_TEMPLATES[t.id]} premium={card?.premium} rarity={r} level={info?.level ?? 1} levelInfo={info}
-                    attrs={attributesAtLevel(PLAYER_TEMPLATES[t.id], info?.level ?? 1)} size="md" locked={!card} onClick={open}
+                    attrs={attributesAtLevel(PLAYER_TEMPLATES[t.id], info?.level ?? 1)} size="md" locked={!card} onClick={open} className="w-full"
                   />
                 ) : (
-                  <CoachCard template={COACH_TEMPLATES[t.id]} premium={card?.premium} rarity={r} level={info?.level ?? 1} levelInfo={info} size="md" locked={!card} onClick={open} />
+                  <CoachCard template={COACH_TEMPLATES[t.id]} premium={card?.premium} rarity={r} level={info?.level ?? 1} levelInfo={info} size="md" locked={!card} onClick={open} className="w-full" />
                 )}
-              </motion.div>
+              </div>
             )
           })}
-        </motion.div>
+        </div>
+        {visible < entries.length && (
+          <div className="mt-8 text-center">
+            <button type="button" className="btn-ghost min-h-[44px] rounded-lg px-6 text-sm" onClick={() => setVisible((v) => v + 12)}>
+              Show more cards ({entries.length - visible} left)
+            </button>
+          </div>
+        )}
+        </>
       )}
       <p className="mt-8 text-center text-xs text-parchment/50">
         Locked cards are catalog previews. Free cards are soulbound; Premium NFT cards are tradable.

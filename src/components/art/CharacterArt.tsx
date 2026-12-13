@@ -2,7 +2,7 @@
  * Original cartoon bandit-footballer portraits, generated as SVG from an ArtSpec.
  * No external images, no real people, no club marks.
  */
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import type { ArtSpec } from '@/game/types'
 
 const INK = '#1a110a'
@@ -154,7 +154,7 @@ function Accessory({ art }: { art: ArtSpec }): ReactNode {
   }
 }
 
-export function CharacterArt({ art, className }: { art: ArtSpec; className?: string }) {
+export const CharacterArt = memo(function CharacterArt({ art, className }: { art: ArtSpec; className?: string }) {
   const sp = art.species
   const f = art.fur
   const small = sp === 'tortoise'
@@ -180,4 +180,4 @@ export function CharacterArt({ art, className }: { art: ArtSpec; className?: str
       <ellipse cx="78" cy="66" rx="16" ry="8" fill="#fff" opacity="0.14" transform="rotate(-20 78 66)" />
     </svg>
   )
-}
+})

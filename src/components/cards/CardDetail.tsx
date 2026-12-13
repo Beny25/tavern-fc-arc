@@ -1,4 +1,3 @@
-import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import { ATTR_KEYS, ATTR_LABEL, RARITY_MAX_LEVEL } from '@/game/balance'
@@ -30,26 +29,22 @@ export function CardDetail({ target, onClose }: { target: DetailTarget | null; o
   const level = target?.info?.level ?? 1
   const max = target ? RARITY_MAX_LEVEL[target.rarity] : 1
 
+  if (!target || (!player && !coach)) return null
   return (
-    <AnimatePresence>
-      {target && (player || coach) && (
-        <motion.div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 backdrop-blur-sm sm:items-center"
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/85 p-3 sm:items-center"
           onClick={onClose} role="dialog" aria-modal="true" aria-label="Card details"
         >
-          <motion.div
-            initial={{ y: 40, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 30, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+          <div
             onClick={(e) => e.stopPropagation()}
-            className="panel relative flex max-h-[92dvh] w-full max-w-3xl flex-col gap-6 overflow-y-auto p-5 sm:flex-row sm:p-7"
+            className="panel card-detail-panel screen-enter relative flex max-h-[92dvh] w-full max-w-3xl flex-col gap-6 overflow-y-auto p-5 sm:flex-row sm:p-7"
           >
             <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-parchment/70 hover:bg-white/10">
               <X size={20} />
             </button>
             <div className="mx-auto shrink-0">
-              {player && <PlayerCard template={player} rarity={target.rarity} level={level} levelInfo={target.info} attrs={attributesAtLevel(player, level)} size="lg" locked={!target.owned} />}
-              {coach && <CoachCard template={coach} rarity={target.rarity} level={level} levelInfo={target.info} size="lg" locked={!target.owned} />}
+              {player && <PlayerCard template={player} rarity={target.rarity} level={level} levelInfo={target.info} attrs={attributesAtLevel(player, level)} size="lg" locked={!target.owned} premium={target.owned?.premium} />}
+              {coach && <CoachCard template={coach} rarity={target.rarity} level={level} levelInfo={target.info} size="lg" locked={!target.owned} premium={target.owned?.premium} />}
             </div>
             <div className="min-w-0 flex-1 space-y-4 pr-8">
               <div>
@@ -102,9 +97,7 @@ export function CardDetail({ target, onClose }: { target: DetailTarget | null; o
                 )}
               </div>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+        </div>
   )
 }

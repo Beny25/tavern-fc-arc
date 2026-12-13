@@ -39,8 +39,8 @@ export function CoachCard({
       label={`${t.name}, ${rarity} coach, ${t.style}, level ${level}`}
     >
       <div className="relative flex min-h-0 flex-[1_1_0] items-end justify-center" style={{ background: r.artBg }}>
-        {premium && <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_20%,rgba(255,215,120,.35)_45%,transparent_65%)] bg-[length:220%_100%] animate-pulse" />}
-        <CharacterArt art={t.art} className="h-[102%] w-auto translate-y-[2%] drop-shadow-[0_0_12px_rgba(240,208,120,.55)]" />
+        {premium && <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_20%,rgba(255,215,120,.35)_45%,transparent_65%)]" />}
+        <CharacterArt art={t.art} className="h-[102%] w-auto translate-y-[2%]" />
         {premium && <div className="absolute bottom-1.5 left-1.5 rounded bg-gold px-1.5 py-0.5 text-[9px] font-black tracking-wider text-ink">PREMIUM NFT</div>}
         <div className="absolute left-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 font-display text-[10px] font-extrabold tracking-wider text-gold-hi">LV {level}</div>
         <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-gold/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ink">Coach</div>

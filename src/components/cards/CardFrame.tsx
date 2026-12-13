@@ -38,7 +38,7 @@ export function CardFrame({ rarity, size, selected, locked, disabled, onClick, l
       aria-label={label}
       aria-pressed={onClick && selected !== undefined ? selected : undefined}
       className={cn(
-        'relative aspect-[5/7] shrink-0 rounded-[14px] p-[4px] text-left shadow-card select-none transition-transform duration-150 hover:-translate-y-1 active:scale-[0.98]',
+        'card-frame relative aspect-[5/7] shrink-0 rounded-[14px] p-[4px] text-left select-none transition-transform duration-150 hover:-translate-y-1 active:scale-[0.98]',
         SIZE_CLASS[size],
         onClick && 'cursor-pointer',
         disabled && 'cursor-not-allowed opacity-50',
@@ -51,7 +51,7 @@ export function CardFrame({ rarity, size, selected, locked, disabled, onClick, l
           : `0 0 18px -6px ${r.glow}, 0 14px 30px -10px rgba(0,0,0,0.85)`,
       }}
     >
-      <div className={cn('relative flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-coal', locked && 'grayscale')}>
+      <div className={cn('card-frame-inner relative flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-coal', locked && 'grayscale')}>
         {children}
         {rarity === 'Legendary' && !locked && (
           <div className="legendary-shine pointer-events-none absolute inset-0 animate-shimmer mix-blend-screen" />

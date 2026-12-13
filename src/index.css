@@ -132,6 +132,14 @@ body {
   header { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   .animate-flicker, .animate-pulseGold, .animate-shimmer, .animate-pulse { animation: none !important; }
   .panel { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+  /* Low-end Android: filters, blend modes and big shadows over many SVG
+     cards can OOM/kill the Chrome renderer. Keep the look, drop the cost. */
+  .collection-card { content-visibility: auto; contain-intrinsic-size: auto 264px; }
+  .card-frame { box-shadow: 0 6px 14px -8px rgba(0,0,0,.85) !important; transition: none; }
+  .card-frame:hover { transform: none; }
+  .card-frame-inner { filter: none !important; }
+  .legendary-shine { display: none; }
+  .card-detail-panel { content-visibility: visible; }
 }
 
 @keyframes screen-enter { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }

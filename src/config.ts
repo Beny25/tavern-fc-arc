@@ -2,9 +2,9 @@
  * wagmi configuration — Arc Testnet only (chain 5042002), never mainnet.
  * Connectors: injected browser wallet + WalletConnect (Reown) so mobile
  * users in Chrome can pick OKX / MetaMask app from the ConnectKit picker.
- * WalletConnect needs a Reown project id in VITE_WALLETCONNECT_PROJECT_ID
- * (public value; add this site's domain to the Reown project's allowed
- * domains). Without it the app still works with injected wallets only.
+ * WalletConnect uses the public Reown project id below by default (same
+ * public id as GenLayer Tavern FC); VITE_WALLETCONNECT_PROJECT_ID overrides
+ * it. The site's domain must be in that Reown project's allowed domains.
  */
 import { http, createConfig } from 'wagmi'
 import { arcTestnet } from 'viem/chains'
@@ -14,7 +14,9 @@ import { registerChain } from './tracing'
 
 registerChain(arcTestnet.id, ARC_RPC_URL)
 
-const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID
+// Public Reown project id (not a secret), shared with GenLayer Tavern FC.
+const DEFAULT_WC_PROJECT_ID = '5194488ab401df6dd9c95f1e360d29b4'
+const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || DEFAULT_WC_PROJECT_ID
 export const WALLET_CONNECT_ENABLED = Boolean(projectId)
 
 export const config = createConfig({

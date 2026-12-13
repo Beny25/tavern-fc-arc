@@ -13,7 +13,7 @@ const ConnectKitInner = lazy(async () => {
     return (
       <ConnectKitButton.Custom>
         {({ isConnected, show, truncatedAddress, isConnecting }) => (
-          <button type="button" onClick={show} className={isConnected ? 'btn-ghost flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-xs' : 'btn-gold flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-xs'}>
+          <button type="button" onClick={show} className={isConnected ? 'btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs' : 'btn-gold flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs'}>
             <Wallet size={15} />
             <span className={isConnected ? 'font-mono text-[12px] font-semibold' : ''}>{isConnected ? truncatedAddress : isConnecting ? 'Connecting...' : 'Connect Wallet'}</span>
           </button>
@@ -34,7 +34,7 @@ export function LazyConnectKit() {
     return () => window.removeEventListener(OPEN_WALLET_EVENT, onOpen)
   }, [])
   if (!load) return (
-    <button type="button" onClick={openWallet} className={isConnected ? 'btn-ghost flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-xs' : 'btn-gold flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-xs'}>
+    <button type="button" onClick={openWallet} className={isConnected ? 'btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs' : 'btn-gold flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs'}>
       <Wallet size={15} /><span className={isConnected ? 'font-mono text-[12px] font-semibold' : ''}>{isConnected && address ? `${address.slice(0, 6)}…${address.slice(-4)}` : 'Connect Wallet'}</span>
     </button>
   )

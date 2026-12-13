@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Crown, Hand, Shield, ShoppingBag, Sparkles, Sword, Trophy, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Crown, Hand, Shield, ShoppingBag, Sparkles, Sword, Trophy, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { decodeEventLog, encodeAbiParameters, formatEther, keccak256, parseEther, type Address, type Hex } from 'viem'
 import { useAccount, useReadContract, useReadContracts, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
@@ -16,6 +16,60 @@ import { useGame } from '@/state/GameContext'
 
 function secretHex():Hex { const b=new Uint8Array(32);crypto.getRandomValues(b);return `0x${[...b].map(x=>x.toString(16).padStart(2,'0')).join('')}` as Hex }
 const premiumKey=(a:string,nonce:bigint)=>`tavernfc.premium-secret.${a.toLowerCase()}.${nonce}`
+
+type PackDef={type:number;label:string;desc:string;Icon:typeof Sword;bg:string;accent:string}
+const ODDS=[['Common','60%','#d8d2c4'],['Rare','28%','#6db3f2'],['Epic','10%','#c792ea'],['Legendary','2%','#f0d078']] as const
+
+/** Single-pack swipe carousel (CSS scroll-snap only — light on mobile). */
+export function PremiumPackCarousel({packs,priceLabel,disabled,busy,onOpen}:{packs:PackDef[];priceLabel:string;disabled?:boolean;busy?:boolean;onOpen:(type:number)=>void}){
+ const [index,setIndex]=useState(0); const track=useRef<HTMLDivElement>(null)
+ const go=(i:number)=>{const n=Math.max(0,Math.min(packs.length-1,i));setIndex(n);const el=track.current;if(el)el.scrollTo({left:n*el.clientWidth,behavior:'smooth'})}
+ const pack=packs[index]
+ return <div className="mx-auto w-full max-w-[380px]">
+  <div ref={track} onScroll={e=>{const el=e.currentTarget;const i=Math.round(el.scrollLeft/Math.max(1,el.clientWidth));if(i!==index)setIndex(Math.max(0,Math.min(packs.length-1,i)))}}
+   className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [touch-action:pan-x_pan-y]" aria-label="Premium pack carousel">
+   {packs.map(p=><div key={p.type} className="min-w-full snap-center px-1 py-1">
+    <div className="relative mx-auto aspect-[3/4] max-h-[430px] w-full max-w-[320px] overflow-hidden rounded-[26px] border-2 border-gold/60 shadow-[0_24px_50px_-20px_rgba(0,0,0,.9)]" style={{background:p.bg}}>
+     <div className="absolute inset-0 opacity-25" style={{background:'repeating-linear-gradient(115deg,transparent 0 14px,rgba(255,220,150,.14) 14px 15px)'}}/>
+     <div className="absolute inset-0" style={{background:'linear-gradient(160deg,rgba(255,230,170,.22),transparent 42%,rgba(0,0,0,.55) 88%)'}}/>
+     <div className="absolute -right-9 top-5 rotate-45 bg-gold px-10 py-1 font-display text-[10px] font-black tracking-[0.2em] text-ink">PREMIUM</div>
+     <div className="relative flex h-full flex-col items-center px-5 py-6 text-center">
+      <div className="font-display text-[11px] font-black tracking-[0.34em] text-gold-hi">TAVERN FC</div>
+      <div className="mt-1 text-[10px] font-bold tracking-[0.28em] text-parchment/60">ARC EDITION</div>
+      <div className="mt-7 flex h-28 w-28 items-center justify-center rounded-full border-2 bg-black/45" style={{borderColor:p.accent,boxShadow:`0 0 44px ${p.accent}55`}}>
+       <p.Icon size={56} style={{color:p.accent}} aria-hidden/>
+      </div>
+      <div className="mt-6 font-display text-4xl font-black leading-none text-cream">{p.label.replace(' Pack','')}</div>
+      <div className="font-display text-2xl font-black tracking-[0.3em]" style={{color:p.accent}}>PACK</div>
+      <p className="mt-3 text-sm text-parchment/85">{p.desc}</p>
+      <div className="mt-auto flex gap-2 text-[10px] font-black tracking-wider">
+       <span className="rounded-full border border-gold/50 bg-black/50 px-2.5 py-1 text-gold-hi">1 CARD</span>
+       <span className="rounded-full border border-gold/50 bg-black/50 px-2.5 py-1 text-gold-hi">TRADABLE NFT</span>
+      </div>
+     </div>
+    </div>
+   </div>)}
+  </div>
+  <div className="mt-2 flex items-center justify-between">
+   <button type="button" aria-label="Previous pack" disabled={index===0} onClick={()=>go(index-1)} className="btn-ghost flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-30"><ChevronLeft size={20}/></button>
+   <div className="flex flex-col items-center gap-1.5">
+    <div className="flex gap-1.5">{packs.map((p,i)=><button key={p.type} type="button" aria-label={p.label} aria-current={i===index} onClick={()=>go(i)} className={`h-2 rounded-full transition-all ${i===index?'w-6 bg-gold-hi':'w-2 bg-parchment/30'}`}/>)}</div>
+    <span className="text-[11px] font-bold tracking-wider text-parchment/55">SWIPE TO EXPLORE</span>
+   </div>
+   <button type="button" aria-label="Next pack" disabled={index===packs.length-1} onClick={()=>go(index+1)} className="btn-ghost flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-30"><ChevronRight size={20}/></button>
+  </div>
+  <div className="mt-3 grid grid-cols-4 gap-1.5 text-center" aria-label="Pack odds">
+   {ODDS.map(([name,pct,color])=><div key={name} className="rounded-lg border border-white/10 bg-black/40 px-1 py-1.5">
+    <div className="text-[10px] font-black tracking-wide" style={{color}}>{name.toUpperCase()}</div>
+    <div className="font-display text-sm font-extrabold text-cream">{pct}</div>
+   </div>)}
+  </div>
+  <button type="button" disabled={disabled||busy} onClick={()=>onOpen(pack.type)} className="btn-gold mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm sm:text-base">
+   {busy?'OPENING…':<>OPEN {pack.label.toUpperCase()} · {priceLabel} test USDC</>}
+  </button>
+  <p className="mt-2 text-center text-xs leading-snug text-parchment/60">Price + gas. Commit-reveal, no re-roll — reveal after commit or the pack is forfeited.</p>
+ </div>
+}
 
 export function V3Panels(){
  const {mode,roster}=useGame(); const {address,chainId}=useAccount(); const {switchChainAsync}=useSwitchChain()
@@ -62,13 +116,15 @@ export function V3Panels(){
  useEffect(()=>{if(!revealCard)return;const a=setTimeout(()=>setStage(1),900);const b=setTimeout(()=>setStage(2),1600);return()=>{clearTimeout(a);clearTimeout(b)}},[revealCard])
 
  if(mode!=='wallet'||!address) return null
- const packs=[{type:0,label:'Player Pack',desc:'Outfield cartoon NFT',Icon:Sword},{type:1,label:'GK Pack',desc:'Goalkeeper cartoon NFT',Icon:Hand},{type:2,label:'Coach Pack',desc:'Coach cartoon NFT',Icon:Crown}]
+ const packs:PackDef[]=[{type:0,label:'Player Pack',desc:'Outfield cartoon NFT — FW, MF or DF',Icon:Sword,bg:'linear-gradient(170deg,#4a2c10,#1d1207 55%,#0a0603)',accent:'#f0d078'},{type:1,label:'GK Pack',desc:'Goalkeeper cartoon NFT — your last wall',Icon:Hand,bg:'linear-gradient(170deg,#0f3a3a,#0a1f22 55%,#05090a)',accent:'#7fe3d0'},{type:2,label:'Coach Pack',desc:'Coach cartoon NFT — tactics with trade-offs',Icon:Crown,bg:'linear-gradient(170deg,#3a1f4d,#1d1029 55%,#0a0612)',accent:'#c792ea'}]
  return <>
   {team?.exists&&<section className="panel p-5 sm:p-6">
-   <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-cream"><Sparkles className="text-gold-hi"/> Premium Packs</h2>
-   <p className="mt-1 text-sm text-parchment/75">Tradable Premium NFT cartoon cards. Honest odds: Common 60% · Rare 28% · Epic 10% · Legendary 2%. Commit-reveal, no re-roll. Price {priceQ.data?formatEther(priceQ.data):'0.5'} test USDC + gas. Unrevealed packs are forfeited.</p>
-   {pending?<div className="mt-4">{secret?<button disabled={busy} className="btn-gold min-h-[52px] rounded-xl px-8" onClick={()=>void send('revealPremium',()=>writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'revealPremiumPack',args:[secret],chainId:ARC_CHAIN_ID}))}>{busy?'REVEALING...':`REVEAL ${packs[pendingType??0].label.toUpperCase()}`}</button>:<p className="text-ember">Pack committed, but its secret is not on this device.</p>}</div>
-   :<div className="mt-4 grid gap-3 sm:grid-cols-3">{packs.map(p=><button key={p.type} disabled={busy||nonceQ.data===undefined||priceQ.data===undefined} onClick={()=>void send('commitPremium',async()=>{const nonce=nonceQ.data!;const sec=secretHex();localStorage.setItem(premiumKey(address,nonce),sec);const commitment=keccak256(encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint8'},{type:'uint256'}],[address as Address,sec,p.type,nonce]));await writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'commitPremiumPack',args:[p.type,commitment],value:priceQ.data!,chainId:ARC_CHAIN_ID})})} className="panel-inner p-4 text-left hover:border-gold/60"><p.Icon className="text-gold-hi"/><div className="mt-2 font-display font-extrabold text-cream">{p.label}</div><div className="text-sm text-parchment/70">{p.desc}</div><div className="mt-2 font-bold text-gold-hi">Commit pack</div></button>)}</div>}
+   <h2 className="text-center font-display text-xl font-black tracking-wide text-cream">PACK STORE</h2>
+   <p className="mt-1 text-center text-sm text-parchment/75">Open packs. Build your legend.</p>
+   {pending?<div className="mt-4 text-center">{secret?<button disabled={busy} className="btn-gold min-h-[52px] rounded-xl px-8" onClick={()=>void send('revealPremium',()=>writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'revealPremiumPack',args:[secret],chainId:ARC_CHAIN_ID}))}>{busy?'REVEALING...':`REVEAL ${packs[pendingType??0].label.toUpperCase()}`}</button>:<p className="text-ember">Pack committed, but its secret is not on this device.</p>}</div>
+   :<div className="mt-4"><PremiumPackCarousel packs={packs} priceLabel={priceQ.data?formatEther(priceQ.data):'0.5'} busy={busy} disabled={nonceQ.data===undefined||priceQ.data===undefined}
+     onOpen={type=>void send('commitPremium',async()=>{const nonce=nonceQ.data!;const sec=secretHex();localStorage.setItem(premiumKey(address,nonce),sec);const commitment=keccak256(encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint8'},{type:'uint256'}],[address as Address,sec,type,nonce]));await writeContractAsync({address:CARDS_ADDRESS!,abi:cardsAbi,functionName:'commitPremiumPack',args:[type,commitment],value:priceQ.data!,chainId:ARC_CHAIN_ID})})}/></div>}
+   {error&&<div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
   </section>}
 
   {team?.exists&&<section className="panel p-5 sm:p-6">

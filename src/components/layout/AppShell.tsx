@@ -2,7 +2,7 @@ import { Home, Library, Shield, Swords, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useGame, type View } from '@/state/GameContext'
 import { cn } from '@/lib/cn'
-import { WalletButton } from './WalletButton'
+import { TeamFaucet, WalletButton } from './WalletButton'
 
 const NAV: { view: View; label: string; icon: typeof Home }[] = [
   { view: 'home', label: 'Home', icon: Home },
@@ -31,11 +31,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="tavern-bg min-h-dvh pb-24">
       <header className="sticky top-0 z-30 border-b border-gold/20 bg-coal/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
-          <button type="button" onClick={() => navigate('home')} aria-label="Tavern FC home" className="min-h-[44px]">
-            <Logo />
-          </button>
-          <nav aria-label="Main" className="no-scrollbar order-3 -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">
+        <div className="mx-auto flex max-w-6xl flex-col gap-1.5 px-4 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" onClick={() => navigate('home')} aria-label="Tavern FC home" className="min-h-[44px] shrink-0">
+              <Logo />
+            </button>
+            {mode === 'wallet' ? <WalletButton /> : <span className="shrink-0 rounded-lg border border-ember/50 px-3 py-2 text-xs font-bold text-ember">DEMO</span>}
+          </div>
+          <div className="flex items-center gap-2">
+          <nav aria-label="Main" className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto">
             {NAV.map(({ view: v, label, icon: Icon }) => (
               <button
                 key={v}
@@ -43,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => navigate(v)}
                 aria-current={active === v ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-3.5 font-display text-[13px] font-bold tracking-wider transition-colors',
+                  'flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-3 font-display text-[13px] font-bold tracking-wider transition-colors',
                   active === v ? 'bg-gold/15 text-gold-hi shadow-[inset_0_-2px_0_#f0d078]' : 'text-parchment/70 hover:bg-white/5 hover:text-cream',
                 )}
               >
@@ -52,7 +56,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             ))}
           </nav>
-          {mode === 'wallet' ? <WalletButton /> : <span className="rounded-lg border border-ember/50 px-3 py-2 text-xs font-bold text-ember">DEMO</span>}
+          {mode === 'wallet' && <TeamFaucet />}
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>

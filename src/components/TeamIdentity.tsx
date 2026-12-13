@@ -76,11 +76,11 @@ export function TeamIdentity(){
    :'Name is free — ready to create.'
  return <>
   {team?.exists
-   ?<span className="flex min-h-[44px] max-w-[150px] items-center gap-2 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1" title={team.name}>
-      <TeamLogo logoId={team.logoId} size={30}/>
-      <span className="truncate font-display text-[13px] font-extrabold text-gold-hi">{team.name}</span>
+   ?<span className="flex min-h-[44px] max-w-[132px] items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/10 px-2 py-1" title={team.name}>
+      <TeamLogo logoId={team.logoId} size={26}/>
+      <span className="truncate font-display text-xs font-extrabold text-gold-hi">{team.name}</span>
     </span>
-   :team&&<button type="button" onClick={()=>setOpen(true)} className="btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-gold-hi">
+   :team&&<button type="button" onClick={()=>setOpen(true)} className="btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold text-gold-hi">
       <Plus size={14}/> Create team
     </button>}
   {open&&team&&!team.exists&&<div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/80 p-2 [touch-action:pan-y] sm:p-4" role="dialog" aria-modal="true" aria-label="Create your Tavern team">

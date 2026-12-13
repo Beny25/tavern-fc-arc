@@ -6,7 +6,7 @@ const ONCHAIN = [
   'Unique card IDs',
   'Fixed starter pack, once per wallet (soulbound)',
   'Free daily soulbound pack, commit-reveal, fixed odds 60/28/10/2',
-  'Unique team name + logo, premium Player/GK/Coach NFT packs',
+  'Unique team name + logo, premium Player/GK/Coach collectible NFT packs (tradable, not Arena-usable)',
   'Premium-only marketplace, 0% tavern fee',
   'Card rarity, fixed at mint',
   'Ghost-team snapshots + async battle results (contract recomputes the score; fake results revert)',
@@ -59,7 +59,7 @@ export function PrototypeStatus({ mode }: { mode: 'wallet' | 'demo' }) {
           </a>
         )}
       </div>
-      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound; only Premium NFT cards can be traded. Ghost battles are async PvC against frozen snapshots, not live PvP. Points cannot be transferred, sold or wagered; they only upgrade player levels.</p>
+      <p className="mt-3 text-xs text-parchment/55">Free cards are soulbound and are the only cards fielded in team/Arena; Premium NFT cards are optional collectible/tradable extras and the contract rejects them from ghost teams. Ghost battles are async PvC against frozen snapshots, not live PvP. Points cannot be transferred, sold or wagered; they only upgrade player levels.</p>
     </section>
   )
 }

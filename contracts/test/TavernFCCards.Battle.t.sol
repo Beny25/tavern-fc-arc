@@ -115,6 +115,49 @@ contract TavernFCCardsBattleTest is TavernFCCardsTestBase {
         cards.saveGhostTeam(_five(0), 7, 2);
     }
 
+    /// @dev Premium cards are optional collectible/tradable extras only:
+    /// neither a premium player nor a premium coach may enter a ghost team.
+    /// Arena strength comes from free soulbound cards alone.
+    function testSaveGhostRejectsPremiumPlayerAndCoach() public {
+        vm.deal(alice, 10 ether);
+        // Premium GK pack (type 1) always mints a GK template, so it would
+        // fit the GK slot if premium were allowed; premium coach pack type 2.
+        uint256 premiumGk = _premium(alice, 1);
+        assertTrue(cards.cardOf(premiumGk).premium);
+        assertEq(cards.playerPosition(cards.cardOf(premiumGk).templateId), 0);
+        vm.prank(alice);
+        vm.expectRevert(TavernFCCards.PremiumCardNotAllowed.selector);
+        cards.saveGhostTeam([premiumGk, uint256(5), 3, 4, 1], 7, 0);
+
+        uint256 premiumCoach = _premium(alice, 2);
+        assertTrue(cards.cardOf(premiumCoach).premium);
+        assertEq(cards.cardOf(premiumCoach).kind, cards.KIND_COACH());
+        vm.prank(alice);
+        vm.expectRevert(TavernFCCards.PremiumCardNotAllowed.selector);
+        cards.saveGhostTeam(_five(0), premiumCoach, 0);
+
+        // Soulbound Arena points cannot upgrade a premium collectible either.
+        assertEq(cards.upgradeCost(premiumGk), 0);
+        vm.prank(alice);
+        vm.expectRevert(TavernFCCards.PremiumCardNotAllowed.selector);
+        cards.upgradePlayer(premiumGk);
+
+        // The same lineup with free soulbound cards still saves fine.
+        vm.prank(alice);
+        cards.saveGhostTeam(_five(0), 7, 0);
+        assertTrue(cards.ghostTeamOf(alice).exists);
+    }
+
+    function _premium(address who, uint8 pack) internal returns (uint256 id) {
+        bytes32 sec = keccak256(abi.encode(who, pack, cards.premiumNonce(who)));
+        bytes32 c = keccak256(abi.encode(who, sec, pack, cards.premiumNonce(who)));
+        vm.prank(who);
+        cards.commitPremiumPack{value: 0.5 ether}(pack, c);
+        vm.roll(vm.getBlockNumber() + 2);
+        vm.prank(who);
+        id = cards.revealPremiumPack(sec);
+    }
+
     function testStartBattleGuardsAndSnapshotLock() public {
         bytes32 secret = keccak256("alice-secret");
         // No ghosts yet.

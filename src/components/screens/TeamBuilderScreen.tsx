@@ -41,7 +41,7 @@ export function TeamBuilderScreen() {
 
   return (
     <div>
-      <SectionTitle sub="Choose 5 players (1 GK, 1 DF, 2 MF, 1 FW), 1 coach and a formation. A player in the wrong slot loses 12% of their stats.">Team Builder</SectionTitle>
+      <SectionTitle sub="Choose 5 players (1 GK, 1 DF, 2 MF, 1 FW), 1 coach and a formation from your free soulbound cards. Premium cards are optional collectible/tradable extras only — they cannot be fielded in the team or Arena. A player in the wrong slot loses 12% of their stats.">Team Builder</SectionTitle>
       <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <div className="order-2 space-y-8 lg:order-1">
           <section aria-labelledby="pick-players">
@@ -57,7 +57,8 @@ export function TeamBuilderScreen() {
                 return (
                   <PlayerCard
                     key={c.instanceId} template={t} rarity={c.rarity} level={info.level} levelInfo={info} attrs={attributesAtLevel(t, info.level)}
-                    size="sm" selected={on} disabled={!on && full} onClick={() => togglePlayer(c.instanceId)}
+                    size="sm" selected={on} premium={c.premium} note={c.premium ? 'Collectible only' : undefined}
+                    disabled={c.premium || (!on && full)} onClick={() => togglePlayer(c.instanceId)}
                     corner={on ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-hi text-ink"><Check size={14} strokeWidth={3} /></span> : undefined}
                   />
                 )
@@ -73,6 +74,7 @@ export function TeamBuilderScreen() {
                 return (
                   <CoachCard
                     key={c.instanceId} template={t} rarity={c.rarity} level={levelOf(c).level} levelInfo={levelOf(c)} size="sm" selected={on}
+                    premium={c.premium} note={c.premium ? 'Collectible only' : undefined} disabled={c.premium}
                     onClick={() => setCoach(c.instanceId)}
                     corner={on ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-hi text-ink"><Check size={14} strokeWidth={3} /></span> : undefined}
                   />

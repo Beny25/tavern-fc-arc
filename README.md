@@ -33,12 +33,16 @@ Arc Studio prototype that was then audited and reworked.
   An unrevealed pack is forfeited; there is no re-roll.
 - **Team identity**: first-time unique team name (3–20 letters/numbers/single
   spaces, no symbols) + one of 8 generated logo templates, saved onchain.
-- **Premium packs**: Player (outfield), GK, and Coach packs mint tradable
-  Premium NFT cartoon cards for 0.5 test USDC, same honest 60/28/10/2 odds,
-  commit-reveal and no re-roll. Reveal animation runs only after the reveal
-  transaction is final onchain.
-- **Marketplace**: Premium NFT only, 0% tavern fee, seller proceeds withdrawable.
-  Free soulbound cards are rejected by the contract.
+- **Premium packs (optional extra)**: Player (outfield), GK, and Coach packs
+  mint tradable Premium NFT cartoon **collectibles** for 0.5 test USDC, same
+  honest 60/28/10/2 odds, commit-reveal and no re-roll. Reveal animation runs
+  only after the reveal transaction is final onchain. Premium cards are
+  collectible/tradable extras only: they **cannot be fielded in your team or
+  the Arena/ghost team** (the contract reverts them in `saveGhostTeam`, for
+  players and coach alike) and soulbound points cannot upgrade them. The free
+  soulbound cards are the whole core game — money cannot buy Arena strength.
+- **Marketplace**: Premium collectible NFT only, 0% tavern fee, seller proceeds
+  withdrawable. Free soulbound cards are rejected by the contract.
 - Testnet only; never mainnet. Test assets have no real value.
 
 ## How it works
@@ -49,8 +53,9 @@ Arc Studio prototype that was then audited and reworked.
    the wallet picker again.
 2. **Create your team** (unique name + logo, onchain) and claim the free
    soulbound starter pack. Come back daily for the free daily pack.
-3. **Build a legal five** (1 GK, 1 DF, 2 MF, 1 FW + coach) and save it as a
-   ghost team snapshot onchain.
+3. **Build a legal five** (1 GK, 1 DF, 2 MF, 1 FW + coach) from your free
+   soulbound cards and save it as a ghost team snapshot onchain. Premium
+   collectibles are shown disabled in the Team Builder and rejected onchain.
 4. **Battle a ghost**: choose an opponent ghost → commit onchain → kick off
    the offchain replay with English commentary → confirm the final result
    onchain. The contract recomputes the score; a fake result reverts.
@@ -65,11 +70,12 @@ Arc Studio prototype that was then audited and reworked.
    (cap +10, stats cap 99). Re-save your ghost team so battles use the
    new level.
 
-## Ghost Arena — async PvC battles (v5)
+## Ghost Arena — async PvC battles (v6)
 
 - **Save a ghost team**: a frozen onchain snapshot of your legal five
   (1 GK, 1 DF, 2 MF, 1 FWD in natural slots) + coach + formation. The contract
-  validates ownership and positions at save time. One ghost per wallet;
+  validates ownership and positions at save time, and rejects premium cards
+  (players and coach): ghost teams are free soulbound cards only. One ghost per wallet;
   re-saving updates it, but battles already started keep their locked copy.
 - **Challenge offline opponents**: pick any saved ghost team from the onchain
   opponent list. The defender does not need to be online — this is async PvC
@@ -91,8 +97,8 @@ Arc Studio prototype that was then audited and reworked.
   pays nothing. Points only upgrade player levels; they cannot be
   transferred, sold or wagered.
 - **Honest limits**: base stats + onchain player levels count; offchain coach
-  XP never does. A snapshot stays as saved until its owner re-saves, even if
-  a premium card in it is later sold.
+  XP never does. Premium collectibles never enter a snapshot. A snapshot
+  stays as saved until its owner re-saves.
 
 ## What is onchain, what is not
 
@@ -124,12 +130,13 @@ bun run dev
 ```
 
 Wallet mode uses the public Arc Testnet deployment
-[`0x3a67bea89b998b83ddd6667eee13f8c6859bf9a0`](https://testnet.arcscan.app/address/0x3a67bea89b998b83ddd6667eee13f8c6859bf9a0)
-(v5 = v4 ghost battles + soulbound points + onchain player levels; deploy tx
-[`0xcc8db2aae55646990a65428ae19023d5c99dd43c832fdaa25cfa5138723d8f8f`](https://testnet.arcscan.app/tx/0xcc8db2aae55646990a65428ae19023d5c99dd43c832fdaa25cfa5138723d8f8f)).
+[`0x0a0741e57d6059d88a01141bab77e065136638c8`](https://testnet.arcscan.app/address/0x0a0741e57d6059d88a01141bab77e065136638c8)
+(v6 = v5 ghost battles/points/levels + premium collectibles rejected from
+team/Arena/ghost/upgrade, free soulbound core only; deploy tx
+[`0x89269874f739403f00b3887b9172afc09419bc9665a56baac72190b374e8da15`](https://testnet.arcscan.app/tx/0x89269874f739403f00b3887b9172afc09419bc9665a56baac72190b374e8da15)).
 `VITE_TAVERN_CARDS_ADDRESS` can override it. This is a fresh contract:
-v4 cards, team names, listings and points do **not** carry over — claim the starter
-pack and create your team again on v5. Do not point the UI at the v4/v3 or the
+v5 cards, team names, listings and points do **not** carry over — claim the starter
+pack and create your team again on v6. Do not point the UI at the v5/v4/v3 or the
 older Arc Studio prototype contract.
 
 ### Scripts
@@ -143,9 +150,9 @@ older Arc Studio prototype contract.
 
 ## Layout
 
-- `contracts/TavernFCCards.sol` — team identity, soulbound free cards, premium NFT packs, marketplace, ghost-team battles
+- `contracts/TavernFCCards.sol` — team identity, soulbound free cards (only fielded cards), premium collectible NFT packs, marketplace, ghost-team battles
 - `src/game/battle.ts` — exact TS mirror of the contract battle score (playback/replay)
-- `scripts/deploy-v5.ts` — deploy + seed house ghosts + live battle/points check (testnet only)
+- `scripts/deploy-v6.ts` — deploy + seed house ghosts + live premium-revert and battle/points check (testnet only)
 - `contracts/test/` — Foundry tests (claim, cards, daily, invariants)
 - `src/game/` — card data, balance, progression, battle engine
 - `src/hooks/useDailyPack.ts` — daily commit/reveal flow

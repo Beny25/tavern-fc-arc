@@ -90,7 +90,7 @@ export function CollectionScreen() {
         </>
       )}
       <p className="mt-8 text-center text-xs text-parchment/50">
-        Locked cards are catalog previews. Free cards are soulbound; Premium NFT cards are tradable.
+        Locked cards are catalog previews. Free cards are soulbound and field your team/Arena; Premium NFT cards are optional collectible/tradable extras and cannot be fielded.
       </p>
       <CardDetail target={detail} onClose={() => setDetail(null)} />
     </div>

@@ -36,6 +36,7 @@ function battleError(e: unknown): string {
   if (msg.includes('resultmismatch')) return 'The contract recomputed a different score and rejected the claim. Refresh and reveal again.'
   if (msg.includes('battlepending')) return 'You already have a pending battle. Reveal or expire it first.'
   if (msg.includes('noghostteam')) return 'Both sides need a saved ghost team first.'
+  if (msg.includes('premiumcardnotallowed')) return 'Premium cards are collectible/tradable extras only and cannot enter the Arena. Field free soulbound cards in the Team Builder.'
   if (msg.includes('wrongposition')) return 'Your five is not a legal GK / DEF / MID / MID / FWD lineup. Fix it in the Team Builder.'
   if (msg.includes('cannotbattleself')) return 'You cannot battle your own ghost team.'
   return friendlyError(e)
@@ -101,7 +102,9 @@ export function GhostArena() {
     if (!team || !complete) return null
     const cards = team.players.map((p) => cardById.get(p.id))
     const coach = cardById.get(team.coach.id)
-    if (cards.some((c) => !c?.tokenId) || !coach?.tokenId) return null
+    // Free soulbound core only: premium collectibles never enter a ghost
+    // team (contract reverts them too); treat such a lineup as incomplete.
+    if (cards.some((c) => !c?.tokenId || c.premium) || !coach?.tokenId || coach.premium) return null
     const legal = cards.every((c, i) => PLAYER_TEMPLATES[c!.templateId]?.position === SLOT_POSITIONS[i])
     return {
       tokenIds: cards.map((c) => BigInt(c!.tokenId!)) as [bigint, bigint, bigint, bigint, bigint],
@@ -254,7 +257,7 @@ export function GhostArena() {
       </div>
       <p className="max-w-3xl text-sm text-parchment/75">
         One flow: <strong className="text-cream">choose a ghost → commit onchain → kick off</strong> the
-        offchain replay with English commentary → confirm the final result onchain. Win = ⭐10 soulbound points, draw = ⭐3 each, loss = 0 and you pay nothing — no stake, not gambling. Points upgrade your players onchain. The contract locks
+        offchain replay with English commentary → confirm the final result onchain. Win = ⭐10 soulbound points, draw = ⭐3 each, loss = 0 and you pay nothing — no stake, not gambling. Points upgrade your players onchain. Only free soulbound cards can be fielded — premium cards are optional collectible/tradable extras and cannot enter the Arena. The contract locks
         both snapshots and <strong className="text-cream">recomputes the score itself</strong> — a fake result reverts.
       </p>
 
@@ -291,7 +294,7 @@ export function GhostArena() {
                   {ghostStale && <p className="text-ember">Your current lineup differs from the saved ghost. Save again to update it; locked battles keep the old snapshot.</p>}
                 </div>
               ) : (
-                <p className="text-sm text-parchment/75">No ghost team saved yet. Save your current legal five + coach so others can challenge you, and so you can challenge them.</p>
+                <p className="text-sm text-parchment/75">No ghost team saved yet. Save your current legal five + coach (free soulbound cards only) so others can challenge you, and so you can challenge them.</p>
               )}
               {record && (
                 <p className="mt-2 flex items-center gap-1.5 text-sm text-parchment/75">
@@ -496,8 +499,8 @@ export function GhostArena() {
         <ShieldAlert size={16} className="mt-0.5 shrink-0 text-gold-hi" aria-hidden />
         <p>
           Honest limits: the defender is offline — this is async PvC against a frozen snapshot, not live PvP.
-          Scoring uses base stats + onchain player levels (+1/stat per level, cap +10); offchain coach XP does not count. Points are soulbound — they cannot be transferred, sold or wagered — with a same-pair once-per-day and 30/day cap against farming. A snapshot stays as saved until
-          its owner re-saves, even if a premium card is later sold. Abandoning a battle is a forfeit loss after
+          Scoring uses base stats + onchain player levels (+1/stat per level, cap +10); offchain coach XP does not count. Points are soulbound — they cannot be transferred, sold or wagered — with a same-pair once-per-day and 30/day cap against farming. Ghost teams are free soulbound cards only: premium collectibles are rejected by the contract, so money cannot buy Arena strength. A snapshot stays as saved until
+          its owner re-saves. Abandoning a battle is a forfeit loss after
           the reveal window, not a free re-roll. One starter/daily claim per wallet limits farming but is not
           Sybil-proof identity.
         </p>

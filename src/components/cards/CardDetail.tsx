@@ -108,7 +108,9 @@ export function CardDetail({ target, onClose }: { target: DetailTarget | null; o
               <div className="text-sm text-parchment/70">
                 {target.owned ? (
                   <>
-                    {target.kind === 'player' && target.owned.source === 'onchain'
+                    {target.owned.premium
+                      ? `Onchain token #${target.owned.tokenId} · Premium collectible: tradable extra only — it cannot be fielded in your team or the Arena, and soulbound points do not upgrade it.`
+                      : target.kind === 'player' && target.owned.source === 'onchain'
                       ? `Onchain token #${target.owned.tokenId} · level ${level}/${max} onchain. Win ghost battles to earn soulbound points, then upgrade here. Re-save your ghost team so battles use the new level.`
                       : <>{target.info && (target.info.maxed ? 'Max level reached.' : `XP ${target.info.xpInto} / ${target.info.xpNeeded} to level ${level + 1}.`)}
                     {target.owned.source === 'onchain' ? ` Onchain token #${target.owned.tokenId}. Coach XP is offchain.` : ' Demo card: not onchain.'}</>}
@@ -117,7 +119,7 @@ export function CardDetail({ target, onClose }: { target: DetailTarget | null; o
                   'Not in your collection. Only the starter pack exists in this prototype, so this card cannot be obtained yet.'
                 )}
               </div>
-              {player && tokenId !== undefined && (
+              {player && tokenId !== undefined && !target.owned?.premium && (
                 <div className="panel-inner space-y-2 p-3 text-sm">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-gold-hi">⭐ {(pointsQ.data ?? 0n).toString()} soulbound points</span>

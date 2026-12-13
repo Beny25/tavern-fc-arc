@@ -78,11 +78,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const cardById = useMemo(() => new Map(roster.cards.map((c) => [c.instanceId, c])), [roster.cards])
 
   // Selections for cards the wallet no longer holds are ignored (never shown, never sent to a match).
+  // Premium cards are optional collectible/tradable extras only — never
+  // fielded in the team/Arena (the contract also reverts them in
+  // saveGhostTeam), so any stale premium selection is dropped here too.
   const cleanTeam = useCallback(
     (team: Progress['team']): Progress['team'] => {
       if (roster.status !== 'ready') return team
-      const players = team.players.filter((id) => cardById.get(id)?.kind === 'player')
-      const coach = team.coach && cardById.get(team.coach)?.kind === 'coach' ? team.coach : null
+      const players = team.players.filter((id) => {
+        const c = cardById.get(id)
+        return c?.kind === 'player' && !c.premium
+      })
+      const coachCard = team.coach ? cardById.get(team.coach) : undefined
+      const coach = coachCard?.kind === 'coach' && !coachCard.premium ? team.coach : null
       return { ...team, players, coach }
     },
     [roster.status, cardById],
@@ -115,13 +122,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const togglePlayer = useCallback((id: string) => {
+    if (cardById.get(id)?.premium) return // collectible only, never fielded
     update((p) => {
       const team = cleanTeam(p.team)
       if (team.players.includes(id)) return { ...p, team: { ...team, players: team.players.filter((x) => x !== id) } }
       if (team.players.length >= 5) return { ...p, team }
       return { ...p, team: { ...team, players: [...team.players, id] } }
     })
-  }, [update, cleanTeam])
+  }, [update, cleanTeam, cardById])
 
   const finishMatch = useCallback((match: MatchResult, entries: { instanceId: string }[]): FinishedMatch => {
     const inputs = entries.flatMap((e) => {
@@ -152,7 +160,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     mode, setMode, address, roster, cardById, progress: view_progress, manager, levelOf, view, navigate: setView,
     setFormation: (f) => update((p) => ({ ...p, team: { ...p.team, formation: f } })),
     togglePlayer,
-    setCoach: (id) => update((p) => { const team = cleanTeam(p.team); return { ...p, team: { ...team, coach: team.coach === id ? null : id } } }),
+    setCoach: (id) => {
+      if (id && cardById.get(id)?.premium) return // collectible only, never fielded
+      update((p) => { const team = cleanTeam(p.team); return { ...p, team: { ...team, coach: team.coach === id ? null : id } } })
+    },
     claimDemoStarter: () => {
       if (claimedRef.current || progress.demoClaimed) return
       claimedRef.current = true

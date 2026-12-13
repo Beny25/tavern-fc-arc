@@ -6,9 +6,11 @@ import {ERC721Enumerable} from "@openzeppelin/contracts/token/ERC721/extensions/
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 
 /// @title Tavern FC Cards
-/// @notice Arc Testnet prototype. Every card is soulbound (non-transferable):
-/// free cards can never be sold or moved to another wallet, which removes the
-/// resale value of multi-wallet farming. Premium cards are tradable. Battle
+/// @notice Arc Testnet prototype. Free cards are soulbound (non-transferable):
+/// they can never be sold or moved to another wallet, which removes the
+/// resale value of multi-wallet farming. Premium cards are optional extra
+/// collectibles: tradable, but never usable in the Arena/ghost team — only
+/// free soulbound cards can be fielded (enforced in saveGhostTeam). Battle
 /// points are soulbound (no transfer function exists) and upgrade player
 /// levels onchain; coach XP stays offchain. Async ghost battles are onchain.
 /// @dev Daily pack is commit-reveal: the player commits a hash of a secret,
@@ -88,16 +90,16 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     uint8 public constant STARTER_PLAYER_COUNT = 6;
     uint8 public constant STARTER_COACH_COUNT = 2;
 
-    uint8 public constant ODDS_COMMON = 60;
-    uint8 public constant ODDS_RARE = 28;
-    uint8 public constant ODDS_EPIC = 10;
-    uint8 public constant ODDS_LEGENDARY = 2;
+    uint8 internal constant ODDS_COMMON = 60;
+    uint8 internal constant ODDS_RARE = 28;
+    uint8 internal constant ODDS_EPIC = 10;
+    uint8 internal constant ODDS_LEGENDARY = 2;
     /// @notice Reveal must land within this many blocks of the commit block
     /// (blockhash is only available for the last 256 blocks).
     uint256 public constant REVEAL_WINDOW_BLOCKS = 250;
-    uint8 public constant PACK_PLAYER = 0;
-    uint8 public constant PACK_GK = 1;
-    uint8 public constant PACK_COACH = 2;
+    uint8 internal constant PACK_PLAYER = 0;
+    uint8 internal constant PACK_GK = 1;
+    uint8 internal constant PACK_COACH = 2;
     uint256 public constant PREMIUM_PACK_PRICE = 0.5 ether;
     uint8 internal constant LOGO_COUNT = 8;
     address public immutable treasury;
@@ -159,6 +161,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     error NotPremium(); error NotTokenOwner(); error InvalidPrice(); error ListingNotActive(); error WrongPrice();
     error NothingToWithdraw(); error TransferFailed(); error OnlyTreasury();
     error InvalidFormation(); error DuplicateToken(); error WrongPosition(uint8 slot);
+    error PremiumCardNotAllowed();
     error NotPlayerCard(); error NotCoachCard(); error NoGhostTeam();
     error CannotBattleSelf(); error BattlePending(); error NoBattle();
     error BattleNotPending(); error NotChallenger(); error BattleNotExpired();
@@ -402,7 +405,9 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     }
 
     /// @notice Save (or replace) your ghost team. Slots must be exactly
-    /// [GK, DEF, MID, MID, FWD], all owned by you, no duplicates.
+    /// [GK, DEF, MID, MID, FWD], all owned by you, no duplicates. Free
+    /// soulbound cards only: premium collectibles revert (players + coach),
+    /// so money can never buy Arena strength.
     function saveGhostTeam(uint256[5] calldata playerTokenIds, uint256 coachTokenId, uint8 formation) external {
         if (formation > FORMATION_ATTACK) revert InvalidFormation();
         uint8[5] memory templates;
@@ -416,6 +421,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
             if (ownerOf(tokenId) != msg.sender) revert NotTokenOwner();
             Card memory card = _cards[tokenId];
             if (card.kind != KIND_PLAYER) revert NotPlayerCard();
+            if (card.premium) revert PremiumCardNotAllowed();
             // Slot order GK, DEF, MID, MID, FWD == position codes 0,1,2,2,3.
             uint8 want = i < 2 ? uint8(i) : (i < 4 ? 2 : 3);
             if (playerPosition(card.templateId) != want) revert WrongPosition(uint8(i));
@@ -425,6 +431,7 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
         if (ownerOf(coachTokenId) != msg.sender) revert NotTokenOwner();
         Card memory coach = _cards[coachTokenId];
         if (coach.kind != KIND_COACH) revert NotCoachCard();
+        if (coach.premium) revert PremiumCardNotAllowed();
 
         GhostTeam storage ghost = _ghostTeams[msg.sender];
         if (!ghost.exists) _ghostOwners.push(msg.sender);
@@ -617,16 +624,19 @@ contract TavernFCCards is ERC721, ERC721Enumerable {
     function upgradeCost(uint256 tokenId) public view returns (uint256) {
         Card memory card = _cards[tokenId];
         uint8 level = cardLevelOf(tokenId);
-        if (card.kind != KIND_PLAYER || level >= maxLevelOf(card.rarity)) return 0;
+        if (card.kind != KIND_PLAYER || card.premium || level >= maxLevelOf(card.rarity)) return 0;
         return 10 * uint256(level);
     }
 
-    /// @notice Spend soulbound points to raise one of your player cards by
-    /// one level. Re-save your ghost team afterwards so battles use it.
+    /// @notice Spend soulbound points to raise one of your free player cards
+    /// by one level. Premium collectibles revert: Arena progression can
+    /// never be converted into tradable value. Re-save your ghost team
+    /// afterwards so battles use the new level.
     function upgradePlayer(uint256 tokenId) external {
         if (ownerOf(tokenId) != msg.sender) revert NotTokenOwner();
         Card memory card = _cards[tokenId];
         if (card.kind != KIND_PLAYER) revert NotPlayerCard();
+        if (card.premium) revert PremiumCardNotAllowed();
         uint8 level = cardLevelOf(tokenId);
         if (level >= maxLevelOf(card.rarity)) revert MaxLevelReached();
         uint256 cost = 10 * uint256(level);

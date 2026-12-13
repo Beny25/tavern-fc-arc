@@ -1,7 +1,8 @@
 /**
  * TavernFCCards: the Arc Testnet contract for card ownership.
  * Public Arc Testnet deployment below; VITE_TAVERN_CARDS_ADDRESS can override it.
- * Soulbound battle points + player levels are onchain (v5); ghost-team
+ * Soulbound battle points + player levels are onchain; ghost-team
+ * snapshots are free soulbound cards only (v6: premium collectibles revert);
  * snapshots, seeds and contract-verified results are onchain too.
  */
 import { isAddress, type Address } from 'viem'
@@ -10,13 +11,13 @@ export const ARC_CHAIN_ID = 5042002
 
 const raw =
   import.meta.env.VITE_TAVERN_CARDS_ADDRESS ||
-  '0x3a67bea89b998b83ddd6667eee13f8c6859bf9a0'
+  '0x0a0741e57d6059d88a01141bab77e065136638c8'
 export const CARDS_ADDRESS: Address | undefined = raw && isAddress(raw) ? raw : undefined
 
-/** v4 deployment transaction (Arc Testnet); env can override for display. */
+/** v6 deployment transaction (Arc Testnet); env can override for display. */
 export const CARDS_DEPLOY_TX: string =
   import.meta.env.VITE_TAVERN_CARDS_DEPLOY_TX ||
-  '0xcc8db2aae55646990a65428ae19023d5c99dd43c832fdaa25cfa5138723d8f8f'
+  '0x89269874f739403f00b3887b9172afc09419bc9665a56baac72190b374e8da15'
 
 /** RPC for reads. Defaults to the endpoint named in the project brief; falls back to the registry. */
 export const ARC_RPC_URL: string =
@@ -124,7 +125,8 @@ export const cardsAbi = [
   { type:'function',name:'proceeds',stateMutability:'view',inputs:[{name:'seller',type:'address'}],outputs:[{type:'uint256'}] },
   { type:'function',name:'withdrawProceeds',stateMutability:'nonpayable',inputs:[],outputs:[] },
   { type:'event',name:'PremiumPackRevealed',inputs:[{name:'player',type:'address',indexed:true},{name:'packType',type:'uint8'},{name:'tokenId',type:'uint256'},{name:'rarity',type:'uint8'}] },
-  // v4 async PvC ghost-team battles
+  // v4 async PvC ghost-team battles; v6: premium collectibles revert here
+  { type:'error',name:'PremiumCardNotAllowed',inputs:[] },
   { type:'function',name:'saveGhostTeam',stateMutability:'nonpayable',inputs:[{name:'playerTokenIds',type:'uint256[5]'},{name:'coachTokenId',type:'uint256'},{name:'formation',type:'uint8'}],outputs:[] },
   { type:'function',name:'ghostTeamOf',stateMutability:'view',inputs:[{name:'player',type:'address'}],outputs:[{name:'ghost',type:'tuple',components:ghostTeamTuple.components}] },
   { type:'function',name:'ghostCount',stateMutability:'view',inputs:[],outputs:[{type:'uint256'}] },

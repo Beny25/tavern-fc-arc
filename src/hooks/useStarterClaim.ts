@@ -31,19 +31,24 @@ export function useStarterClaim(onConfirmed: () => void | Promise<void>) {
   const [phase, setPhase] = useState<ClaimPhase>('idle')
   const [error, setError] = useState<string>()
   const handled = useRef<string>()
+  const attempt = useRef(0)
 
   const claim = useCallback(async () => {
     if (!CARDS_ADDRESS) return
+    const myAttempt = ++attempt.current
     setError(undefined)
     try {
       if (chainId !== ARC_CHAIN_ID) {
         setPhase('switching')
         await switchChainAsync({ chainId: ARC_CHAIN_ID })
       }
+      if (attempt.current !== myAttempt) return
       setPhase('wallet')
       await writeContractAsync({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'claimStarterPack', chainId: ARC_CHAIN_ID })
+      if (attempt.current !== myAttempt) return
       setPhase('confirming')
     } catch (e) {
+      if (attempt.current !== myAttempt) return
       const text = friendlyError(e)
       setPhase(text.startsWith('Transaction cancelled') ? 'idle' : 'error')
       setError(text.startsWith('Transaction cancelled') ? undefined : text)
@@ -51,23 +56,59 @@ export function useStarterClaim(onConfirmed: () => void | Promise<void>) {
   }, [chainId, switchChainAsync, writeContractAsync])
 
   useEffect(() => {
-    if (receipt.isSuccess && phase === 'confirming' && hash && handled.current !== hash) {
+    if (phase !== 'confirming' || !hash || handled.current === hash) return
+    if (receipt.isError) {
       handled.current = hash
-      void Promise.resolve(onConfirmed()).then(() => setPhase('success'))
+      void (async () => {
+        await Promise.resolve()
+        setPhase('error')
+        setError('Could not confirm the claim (network/RPC error). Check your collection — if the pack landed it is already there; otherwise retry.')
+      })()
+      return
     }
-  }, [receipt.isSuccess, phase, onConfirmed, hash])
+    if (!receipt.isSuccess) return
+    handled.current = hash
+    void (async () => {
+      if (receipt.data?.status === 'reverted') {
+        setPhase('error')
+        setError('Claim reverted onchain. This wallet may already have claimed its starter pack — check your collection.')
+        return
+      }
+      try {
+        await onConfirmed()
+        setPhase('success')
+      } catch {
+        setPhase('error')
+        setError('Claim landed, but refreshing your roster failed. Refresh the page to see your cards.')
+      }
+    })()
+  }, [receipt.isSuccess, receipt.isError, receipt.data?.status, phase, onConfirmed, hash])
+
+  // Watchdog: hung wallet prompt / receipt must not trap the claim UI.
+  useEffect(() => {
+    if (phase !== 'switching' && phase !== 'wallet' && phase !== 'confirming') return
+    const t = setTimeout(() => {
+      attempt.current += 1
+      if (phase !== 'confirming') reset()
+      setPhase('error')
+      setError(phase === 'confirming'
+        ? 'Confirmation is taking unusually long. The claim may still land — check your collection before retrying, so you do not pay gas twice.'
+        : 'Wallet took too long to respond. Check your collection, then try again.')
+    }, phase === 'confirming' ? 120_000 : 90_000)
+    return () => clearTimeout(t)
+  }, [phase, reset])
 
   const resetClaim = useCallback(() => {
+    attempt.current += 1
     reset()
     setPhase('idle')
     setError(undefined)
   }, [reset])
 
-  const failed = phase === 'confirming' && receipt.isError
   return {
     claim,
-    phase: (failed ? 'error' : phase),
-    error: failed ? friendlyError(receipt.error) : error,
+    phase,
+    error,
     hash,
     reset: resetClaim,
   }

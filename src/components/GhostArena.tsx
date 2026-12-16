@@ -40,6 +40,11 @@ function battleError(e: unknown): string {
   if (msg.includes('premiumcardnotallowed')) return 'Premium cards are collectible/tradable extras only and cannot enter the Arena. Field free soulbound cards in the Team Builder.'
   if (msg.includes('wrongposition')) return 'Your five is not a legal GK / DEF / MID / MID / FWD lineup. Fix it in the Team Builder.'
   if (msg.includes('cannotbattleself')) return 'You cannot battle your own ghost team.'
+  if (msg.includes('revealwindowexpired')) return 'This battle expired before the result was confirmed (250 blocks ≈ 2 minutes on Arc). Expire it to free your slot, or commit a new battle — the old one forfeits automatically.'
+  if (msg.includes('battlenotexpired')) return 'This battle has not expired yet. Kick off and confirm the result first.'
+  if (msg.includes('badsecret')) return 'The battle secret on this device does not match. Reveal on the device that committed, or expire after the window.'
+  if (msg.includes('battlenotpending')) return 'This battle is already recorded. Refresh — you can challenge a ghost again.'
+  if (msg.includes('notchallenger')) return 'Only the challenger can reveal this battle.'
   return friendlyError(e)
 }
 
@@ -144,6 +149,11 @@ export function GhostArena() {
   const currentBlock = blockQ.data
   const revealReady = Boolean(battle && currentBlock !== undefined && currentBlock > battle.commitBlock + 1n)
   const revealExpired = Boolean(battle && currentBlock !== undefined && currentBlock > battle.commitBlock + 250n)
+  // Arc makes ~2 blocks/sec, so the 250-block reveal window is only ~2
+  // minutes. An expired pending battle must NOT block a new challenge:
+  // startBattle forfeits it onchain first (verified by simulateContract).
+  const blocksLeft = battle && currentBlock !== undefined ? battle.commitBlock + 250n - currentBlock : undefined
+  const pendingBlocking = pendingId !== undefined && !revealExpired
   const storedSecret = address && battle ? localStorage.getItem(battleKey(address, battle.nonce)) : null
   const secret: Hex | undefined = isValidDailySecret(storedSecret) ? storedSecret : undefined
 
@@ -186,12 +196,12 @@ export function GhostArena() {
   const currentLine = commentary[Math.min(shownRounds, commentary.length - 1)]
 
   useEffect(() => {
-    if (!selected && opponents[0]) setSelected(opponents[0].owner)
+    if (opponents[0] && !opponents.some((g) => g.owner === selected)) setSelected(opponents[0].owner)
   }, [opponents, selected])
   useEffect(() => {
     if (!playing || !outcome) return
     if (shownRounds >= outcome.rounds.length) { setPlaying(false); setShowResult(true); return }
-    const t = setTimeout(() => setShownRounds((n) => n + 1), 2300)
+    const t = setTimeout(() => setShownRounds((n) => n + 1), 1400)
     return () => clearTimeout(t)
   }, [playing, shownRounds, outcome])
   useEffect(() => {
@@ -241,8 +251,8 @@ export function GhostArena() {
 
   const checkStatus = async () => {
     setError(undefined)
-    await Promise.allSettled([receipt.refetch(), refetchAll()])
-    if (!pendingQ.data?.[0]) setTxTimedOut(false)
+    const [, pending] = await Promise.allSettled([receipt.refetch(), pendingQ.refetch(), refetchAll()])
+    if (pending.status === 'fulfilled' && !pending.value.data?.[0]) setTxTimedOut(false)
   }
 
   useEffect(() => {
@@ -258,8 +268,12 @@ export function GhostArena() {
     handled.current = hash
     void (async () => {
       const ctx = revealCtx.current
-      if (receipt.data?.status === 'reverted') {
-        setError('The transaction reverted onchain. Check the battle status below and try again.')
+      const reverted = receipt.data?.status === 'reverted'
+      if (reverted) {
+        setTxTimedOut(true)
+        setError(action === 'reveal'
+          ? 'Confirm reverted onchain — most likely the 250-block (~2 minute) reveal window expired. Expire the battle below to free your slot, or commit a new battle and the old one forfeits automatically.'
+          : 'The transaction reverted onchain. Check the battle status below and try again.')
       } else if (action === 'reveal' && (ctx || (outcome && pendingId !== undefined && battle))) {
         const resOutcome = ctx?.outcome ?? outcome!
         const resBattleId = ctx?.battleId ?? pendingId!
@@ -276,7 +290,10 @@ export function GhostArena() {
         setRecorded({ battleId: resBattleId, hash, outcome: resOutcome, defender: resDefender, pointsAwarded }); setShowResult(true)
         if (address) localStorage.removeItem(battleKey(address, resNonce))
       }
-      setTxTimedOut(false); setError(undefined)
+      if (!reverted) { setTxTimedOut(false); setError(undefined) }
+      if (!reverted && (action === 'expire' || action === 'start')) {
+        setShowResult(false); setRecorded(undefined); revealCtx.current = undefined
+      }
       await refetchAll()
       setBusy(false); setTxPhase(undefined); reset()
     })()
@@ -289,7 +306,12 @@ export function GhostArena() {
   }))
 
   const challenge = (defender: Address) => {
-    if (!address || nonceQ.data === undefined) return
+    if (!address) return
+    if (nonceQ.data === undefined) {
+      setError('Battle nonce has not loaded yet (network). Wait a second or tap Check status, then commit again.')
+      void nonceQ.refetch()
+      return
+    }
     setRecorded(undefined)
     // Reuse the secret for this nonce if an earlier start tx may land late.
     const sec = pickDailySecret(localStorage.getItem(battleKey(address, nonceQ.data)), secretHex)
@@ -394,11 +416,22 @@ export function GhostArena() {
 
             <div className="panel-inner p-4">
               <div className="mb-2 font-display text-xs font-extrabold tracking-widest text-gold">PENDING BATTLE</div>
-              {pendingQ.isLoading ? <Spinner /> : !battle ? (
+              {pendingQ.isLoading || (pendingId !== undefined && battleQ.isLoading) ? <Spinner /> : pendingQ.isError || battleQ.isError ? (
+                <div className="space-y-2 text-sm text-parchment/85">
+                  <p className="text-ember">Could not read your pending battle from Arc Testnet (network/RPC).</p>
+                  <button type="button" className="btn-ghost min-h-[44px] rounded-lg px-4 text-sm" onClick={() => void checkStatus()}>CHECK STATUS / RETRY</button>
+                </div>
+              ) : !battle ? (
                 <p className="text-sm text-parchment/75">No pending battle. Challenge a ghost team below — one pending battle at a time.</p>
               ) : (
                 <div className="space-y-2 text-sm text-parchment/85">
                   <p>Battle #{pendingId?.toString()} vs <strong className="text-cream">{defenderName}</strong> · committed at block {battle.commitBlock.toString()}</p>
+                  {!revealExpired && blocksLeft !== undefined && blocksLeft > 0n && (
+                    <p className="rounded-lg border border-gold/30 bg-black/35 px-3 py-2 text-[13px] text-gold-hi" role="status">
+                      ⏱ Confirm deadline: {blocksLeft.toString()} blocks left (~{Math.max(1, Math.round(Number(blocksLeft) / 2))} sec on Arc).
+                      Kick off, skip if needed, and confirm before it expires.
+                    </p>
+                  )}
                   <p className="text-parchment/65">
                     Your locked five: {battle.challengerTemplates.map((t) => PLAYER_TEMPLATES[t]?.name).join(', ')}<br />
                     Their locked five: {battle.defenderTemplates.map((t) => PLAYER_TEMPLATES[t]?.name).join(', ')}
@@ -408,7 +441,12 @@ export function GhostArena() {
                   ) : !revealReady ? (
                     <p className="flex items-center gap-2"><Spinner /> Waiting for the next blocks — the seed needs a block hash nobody knew when you committed.</p>
                   ) : revealExpired ? (
-                    <p className="text-ember">Reveal window expired. Expire the battle to record the forfeit and free your slot.</p>
+                    <div className="space-y-2">
+                      <p className="text-ember">Reveal window expired (250 blocks ≈ 2 minutes on Arc) — this battle can no longer be confirmed. Expire it to free your slot, or just commit a new battle below and this one forfeits automatically.</p>
+                      <button type="button" disabled={busy} className="btn-gold min-h-[52px] w-full rounded-lg px-4 text-sm disabled:opacity-50" onClick={() => void expire()}>
+                        {busy && action === 'expire' ? (txPhase === 'wallet' ? 'CONFIRM IN WALLET…' : 'EXPIRING…') : 'EXPIRE BATTLE & FREE SLOT'}
+                      </button>
+                    </div>
                   ) : !outcome ? (
                     <p className="flex items-center gap-2"><Spinner /> Deriving the battle seed from the future block hash…</p>
                   ) : (
@@ -453,7 +491,7 @@ export function GhostArena() {
                               <RotateCcw size={15} aria-hidden /> REPLAY
                             </button>
                             <button type="button" className="btn-gold min-h-[48px] flex-1 rounded-lg px-4 text-sm" onClick={() => setShowResult(true)}>
-                              CONFIRM RESULT ONCHAIN
+                              {revealExpired ? 'BATTLE EXPIRED — FREE SLOT' : 'CONFIRM RESULT ONCHAIN'}
                             </button>
                           </>
                         )}
@@ -464,9 +502,9 @@ export function GhostArena() {
                       </p>
                     </>
                   )}
-                  {revealExpired && (
-                    <button type="button" disabled={busy} className="btn-ghost min-h-[44px] rounded-lg px-4 text-sm" onClick={() => void expire()}>
-                      {busy && action === 'expire' ? 'EXPIRING…' : 'EXPIRE BATTLE (FORFEIT)'}
+                  {revealExpired && !secret && (
+                    <button type="button" disabled={busy} className="btn-gold min-h-[52px] w-full rounded-lg px-4 text-sm disabled:opacity-50" onClick={() => void expire()}>
+                      {busy && action === 'expire' ? (txPhase === 'wallet' ? 'CONFIRM IN WALLET…' : 'EXPIRING…') : 'EXPIRE BATTLE & FREE SLOT'}
                     </button>
                   )}
                 </div>
@@ -490,7 +528,12 @@ export function GhostArena() {
             <div className="mb-2 font-display text-xs font-extrabold tracking-widest text-gold">
               GHOST OPPONENTS {countQ.data !== undefined && `(${countQ.data.toString()} saved onchain)`}
             </div>
-            {teamsQ.isLoading ? <Spinner /> : opponents.length === 0 ? (
+            {countQ.isLoading || teamsQ.isLoading ? <Spinner /> : countQ.isError || teamsQ.isError ? (
+              <div className="rounded-lg border border-gold/25 bg-black/30 px-4 py-3 text-sm text-parchment/80">
+                <p className="text-ember">Could not load ghost opponents from Arc Testnet (network/RPC).</p>
+                <button type="button" className="btn-ghost mt-2 min-h-[44px] rounded-lg px-4 text-sm" onClick={() => void refetchAll()}>RETRY</button>
+              </div>
+            ) : opponents.length === 0 ? (
               <p className="rounded-lg border border-gold/25 bg-black/30 px-4 py-3 text-sm text-parchment/80">
                 No opponent ghost teams yet. Save yours above — the first challengers will find you here.
               </p>
@@ -520,14 +563,16 @@ export function GhostArena() {
                             className="btn-ghost min-h-[44px] rounded-lg px-4 text-sm" onClick={() => setSelected(g.owner)}>
                             {selected === g.owner ? 'SELECTED ✓' : 'CHOOSE GHOST'}
                           </button>
-                          <button type="button" disabled={busy || !myGhost || pendingId !== undefined || selected !== g.owner}
+                          <button type="button" disabled={busy || !myGhost || pendingBlocking || nonceQ.data === undefined || selected !== g.owner}
                             className="btn-gold flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-sm disabled:opacity-40"
                             onClick={() => challenge(g.owner)}>
                             <Swords size={15} aria-hidden /> {busy && action === 'start' ? 'COMMITTING…' : 'COMMIT ONCHAIN'}
                           </button>
                         </div>
                         {!myGhost && <p className="mt-1 text-xs text-parchment/55">Save your ghost team first.</p>}
-                        {pendingId !== undefined && <p className="mt-1 text-xs text-parchment/55">Finish your pending battle first.</p>}
+                        {pendingBlocking && <p className="mt-1 text-xs text-parchment/55">Finish your pending battle first (kick off → confirm, before the ~2 minute deadline).</p>}
+                        {pendingId !== undefined && revealExpired && <p className="mt-1 text-xs text-gold-hi">Your old battle expired — committing now forfeits it automatically and starts fresh.</p>}
+                        {nonceQ.data === undefined && <p className="mt-1 text-xs text-parchment/55">Loading battle nonce…</p>}
                       </div>
                     </div>
                   )
@@ -548,15 +593,18 @@ export function GhostArena() {
             <div className="flex justify-end">
               <button type="button" aria-label="Close result" className="btn-ghost flex h-11 w-11 items-center justify-center rounded-full" onClick={() => setShowResult(false)}><X size={18} /></button>
             </div>
-            <div className="text-xs font-extrabold tracking-widest text-gold">{recorded ? 'RESULT RECORDED ONCHAIN' : 'FULL TIME — CONFIRM RESULT'}</div>
+            <div className="text-xs font-extrabold tracking-widest text-gold">{recorded ? 'RESULT RECORDED ONCHAIN' : revealExpired ? 'BATTLE EXPIRED' : 'FULL TIME — CONFIRM RESULT'}</div>
             <div className="mt-2 font-display text-5xl font-black text-cream">
               {(recorded?.outcome ?? outcome)!.homeGoals} : {(recorded?.outcome ?? outcome)!.awayGoals}
             </div>
             <p className="mt-2 text-sm text-parchment/80">
               {pointsText((recorded?.outcome ?? outcome)!.winner, recorded?.pointsAwarded)}
-              {recorded ? ' · verified by the contract.' : ' · The contract will recompute this score from the locked seed.'}
+              {recorded ? ' · verified by the contract.' : revealExpired ? ' · The 250-block (~2 minute) confirm window passed, so this score can no longer be recorded.' : ' · The contract will recompute this score from the locked seed.'}
             </p>
-            {!recorded && busy && action === 'reveal' && (
+            {!recorded && !revealExpired && blocksLeft !== undefined && blocksLeft > 0n && (
+              <p className="mt-2 text-[13px] font-bold text-gold-hi" role="status">⏱ {blocksLeft.toString()} blocks left (~{Math.max(1, Math.round(Number(blocksLeft) / 2))} sec) to confirm.</p>
+            )}
+            {!recorded && busy && (action === 'reveal' || action === 'expire') && (
               <p className="mt-4 flex items-center justify-center gap-2 text-sm text-parchment/85" role="status">
                 <Spinner /> {txPhase === 'wallet' ? 'Confirm in your wallet…' : 'Confirming on Arc Testnet…'}
                 {hash && <a className="text-gold-hi underline-offset-2 hover:underline" href={txUrl(hash)} target="_blank" rel="noopener noreferrer">view tx ↗</a>}
@@ -565,6 +613,10 @@ export function GhostArena() {
             {!recorded && error && <div className="mt-4 text-left"><ErrorNote>{error}</ErrorNote></div>}
             {recorded ? (
               <a className="btn-gold mt-4 flex min-h-[52px] items-center justify-center rounded-lg px-5" href={txUrl(recorded.hash)} target="_blank" rel="noopener noreferrer">VIEW RESULT TRANSACTION ↗</a>
+            ) : revealExpired ? (
+              <button type="button" disabled={busy} className="btn-gold mt-4 min-h-[56px] w-full rounded-lg px-5 text-base disabled:opacity-50" onClick={() => void expire()}>
+                {busy && action === 'expire' ? (txPhase === 'wallet' ? 'CONFIRM IN WALLET…' : 'EXPIRING…') : 'EXPIRE BATTLE & FREE SLOT'}
+              </button>
             ) : (
               <button type="button" disabled={busy} className="btn-gold mt-4 min-h-[56px] w-full rounded-lg px-5 text-base disabled:opacity-50" onClick={reveal}>
                 {busy && action === 'reveal' ? (txPhase === 'wallet' ? 'CONFIRM IN WALLET…' : 'CONFIRMING ONCHAIN…') : error || txTimedOut ? 'RETRY CONFIRM RESULT' : 'CONFIRM FINAL RESULT ONCHAIN'}
@@ -575,7 +627,7 @@ export function GhostArena() {
                 CHECK STATUS FIRST
               </button>
             )}
-            {outcome && !recorded && (
+            {outcome && !recorded && !revealExpired && (
               <button type="button" disabled={busy} className="btn-ghost mt-2 min-h-[48px] w-full rounded-lg px-5 text-sm disabled:opacity-50" onClick={kickOff}>
                 REPLAY BATTLE
               </button>

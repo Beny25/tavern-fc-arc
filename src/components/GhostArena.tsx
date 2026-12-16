@@ -80,7 +80,14 @@ export function GhostArena() {
   const [selected, setSelected] = useState<string>()
   const [audioOn, setAudioOn] = useState(() => localStorage.getItem('tavernfc.commentary-audio') === '1')
   const [showResult, setShowResult] = useState(false)
+  const [txPhase, setTxPhase] = useState<'wallet' | 'confirming'>()
+  const [txTimedOut, setTxTimedOut] = useState(false)
+  const [busyKey, setBusyKey] = useState(0)
   const handled = useRef<string>()
+  const attempt = useRef(0)
+  // Reveal context captured at send time: by the time the receipt lands the
+  // pending battle may already be cleared, which used to lose the result.
+  const revealCtx = useRef<{ battleId: bigint; outcome: BattleOutcome; defender: string; nonce: bigint }>()
 
   const enabled = mode === 'wallet' && !!address && !!CARDS_ADDRESS
   const countQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'ghostCount', chainId: ARC_CHAIN_ID, query: { enabled, refetchInterval: 20_000 } })
@@ -193,25 +200,71 @@ export function GhostArena() {
   }, [audioOn, playing, shownRounds, currentLine])
   useEffect(() => () => stopCommentary(), [])
 
+  const refetchAll = () => Promise.race([
+    Promise.all([countQ.refetch(), teamsQ.refetch(), mineQ.refetch(), pendingQ.refetch(), nonceQ.refetch(), recordQ.refetch(), pointsQ.refetch(), battleQ.refetch()]),
+    new Promise((r) => setTimeout(r, 15_000)),
+  ])
+
   async function send(label: string, fn: () => Promise<unknown>) {
-    setError(undefined); setBusy(true); setAction(label)
+    const myAttempt = ++attempt.current
+    setError(undefined); setTxTimedOut(false); setBusy(true); setAction(label); setTxPhase('wallet'); setBusyKey((k) => k + 1)
     try {
       if (chainId !== ARC_CHAIN_ID) await switchChainAsync({ chainId: ARC_CHAIN_ID })
       await fn()
+      if (attempt.current !== myAttempt) return
+      setTxPhase('confirming')
     } catch (e) {
-      setBusy(false)
+      if (attempt.current !== myAttempt) return
+      setBusy(false); setTxPhase(undefined)
       const t = battleError(e)
       if (!t.startsWith('Transaction cancelled')) setError(t)
     }
   }
 
+  // Watchdog: a hung wallet prompt or a receipt that never resolves must
+  // not trap the UI on CONFIRMING forever (same guard as the daily pack).
   useEffect(() => {
-    if (!receipt.isSuccess || !hash || handled.current === hash) return
+    if (!busy || !txPhase) return
+    const ms = txPhase === 'confirming' ? 120_000 : 90_000
+    const t = setTimeout(() => {
+      attempt.current += 1
+      setBusy(false); setTxPhase(undefined); setTxTimedOut(true)
+      setError(txPhase === 'confirming'
+        ? 'Confirmation is taking unusually long. The transaction may still land — tap Check status before retrying, so you do not pay gas twice.'
+        : 'Wallet took too long to respond. Nothing was sent — close this and try again.')
+      if (txPhase === 'wallet') reset()
+      void refetchAll()
+    }, ms)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busyKey, txPhase])
+
+  const checkStatus = async () => {
+    setError(undefined)
+    await Promise.allSettled([receipt.refetch(), refetchAll()])
+    if (!pendingQ.data?.[0]) setTxTimedOut(false)
+  }
+
+  useEffect(() => {
+    if (!hash || handled.current === hash) return
+    if (receipt.isError) {
+      handled.current = hash
+      setBusy(false); setTxPhase(undefined); setTxTimedOut(true)
+      setError('Could not confirm the transaction (network/RPC error). Tap Check status — if it landed, the battle clears; if not, retry the confirm.')
+      void refetchAll()
+      return
+    }
+    if (!receipt.isSuccess) return
     handled.current = hash
     void (async () => {
+      const ctx = revealCtx.current
       if (receipt.data?.status === 'reverted') {
         setError('The transaction reverted onchain. Check the battle status below and try again.')
-      } else if (action === 'reveal' && outcome && pendingId !== undefined && battle) {
+      } else if (action === 'reveal' && (ctx || (outcome && pendingId !== undefined && battle))) {
+        const resOutcome = ctx?.outcome ?? outcome!
+        const resBattleId = ctx?.battleId ?? pendingId!
+        const resDefender = ctx?.defender ?? battle!.defender
+        const resNonce = ctx?.nonce ?? battle!.nonce
         // Actual award from the receipt logs: a same-pair rematch today (or
         // the daily cap) awards 0 even on a win — show that, not +10.
         let pointsAwarded = 0n
@@ -220,14 +273,15 @@ export function GhostArena() {
             if (address && log.args.player.toLowerCase() === address.toLowerCase()) pointsAwarded += log.args.amount
           }
         } catch { /* fall through with 0; points refetch below shows balance */ }
-        setRecorded({ battleId: pendingId, hash, outcome, defender: battle.defender, pointsAwarded }); setShowResult(true)
-        if (address) localStorage.removeItem(battleKey(address, battle.nonce))
+        setRecorded({ battleId: resBattleId, hash, outcome: resOutcome, defender: resDefender, pointsAwarded }); setShowResult(true)
+        if (address) localStorage.removeItem(battleKey(address, resNonce))
       }
-      await Promise.all([countQ.refetch(), teamsQ.refetch(), mineQ.refetch(), pendingQ.refetch(), nonceQ.refetch(), recordQ.refetch(), pointsQ.refetch(), battleQ.refetch()])
-      setBusy(false); reset()
+      setTxTimedOut(false); setError(undefined)
+      await refetchAll()
+      setBusy(false); setTxPhase(undefined); reset()
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receipt.isSuccess, hash, action])
+  }, [receipt.isSuccess, receipt.isError, hash, action])
 
   const saveGhost = () => lineup && send('save', () => writeContractAsync({
     address: CARDS_ADDRESS!, abi: cardsAbi, functionName: 'saveGhostTeam',
@@ -251,7 +305,8 @@ export function GhostArena() {
   }
 
   const reveal = () => {
-    if (!secret || !outcome || pendingId === undefined) return
+    if (!secret || !outcome || pendingId === undefined || !battle) return
+    revealCtx.current = { battleId: pendingId, outcome, defender: battle.defender, nonce: battle.nonce }
     void send('reveal', () => writeContractAsync({
       address: CARDS_ADDRESS!, abi: cardsAbi, functionName: 'revealBattle',
       args: [pendingId, secret, outcome.homeGoals, outcome.awayGoals], chainId: ARC_CHAIN_ID,
@@ -487,8 +542,9 @@ export function GhostArena() {
       )}
 
       {showResult && (recorded || (outcome && playbackDone)) && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Battle result">
-          <div className="panel w-full max-w-md p-5 text-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Battle result"
+          onClick={() => setShowResult(false)}>
+          <div className="panel max-h-[90dvh] w-full max-w-md overflow-y-auto p-5 text-center" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-end">
               <button type="button" aria-label="Close result" className="btn-ghost flex h-11 w-11 items-center justify-center rounded-full" onClick={() => setShowResult(false)}><X size={18} /></button>
             </div>
@@ -500,18 +556,33 @@ export function GhostArena() {
               {pointsText((recorded?.outcome ?? outcome)!.winner, recorded?.pointsAwarded)}
               {recorded ? ' · verified by the contract.' : ' · The contract will recompute this score from the locked seed.'}
             </p>
+            {!recorded && busy && action === 'reveal' && (
+              <p className="mt-4 flex items-center justify-center gap-2 text-sm text-parchment/85" role="status">
+                <Spinner /> {txPhase === 'wallet' ? 'Confirm in your wallet…' : 'Confirming on Arc Testnet…'}
+                {hash && <a className="text-gold-hi underline-offset-2 hover:underline" href={txUrl(hash)} target="_blank" rel="noopener noreferrer">view tx ↗</a>}
+              </p>
+            )}
+            {!recorded && error && <div className="mt-4 text-left"><ErrorNote>{error}</ErrorNote></div>}
             {recorded ? (
               <a className="btn-gold mt-4 flex min-h-[52px] items-center justify-center rounded-lg px-5" href={txUrl(recorded.hash)} target="_blank" rel="noopener noreferrer">VIEW RESULT TRANSACTION ↗</a>
             ) : (
-              <button type="button" disabled={busy} className="btn-gold mt-4 min-h-[56px] w-full rounded-lg px-5 text-base" onClick={reveal}>
-                {busy && action === 'reveal' ? 'CONFIRMING ONCHAIN…' : 'CONFIRM FINAL RESULT ONCHAIN'}
+              <button type="button" disabled={busy} className="btn-gold mt-4 min-h-[56px] w-full rounded-lg px-5 text-base disabled:opacity-50" onClick={reveal}>
+                {busy && action === 'reveal' ? (txPhase === 'wallet' ? 'CONFIRM IN WALLET…' : 'CONFIRMING ONCHAIN…') : error || txTimedOut ? 'RETRY CONFIRM RESULT' : 'CONFIRM FINAL RESULT ONCHAIN'}
               </button>
             )}
-            {outcome && (
-              <button type="button" className="btn-ghost mt-2 min-h-[48px] w-full rounded-lg px-5 text-sm" onClick={kickOff}>
+            {!recorded && txTimedOut && !busy && (
+              <button type="button" className="btn-ghost mt-2 min-h-[48px] w-full rounded-lg px-5 text-sm" onClick={() => void checkStatus()}>
+                CHECK STATUS FIRST
+              </button>
+            )}
+            {outcome && !recorded && (
+              <button type="button" disabled={busy} className="btn-ghost mt-2 min-h-[48px] w-full rounded-lg px-5 text-sm disabled:opacity-50" onClick={kickOff}>
                 REPLAY BATTLE
               </button>
             )}
+            <button type="button" className="btn-ghost mt-2 min-h-[48px] w-full rounded-lg px-5 text-sm" onClick={() => setShowResult(false)}>
+              CLOSE
+            </button>
           </div>
         </div>
       )}

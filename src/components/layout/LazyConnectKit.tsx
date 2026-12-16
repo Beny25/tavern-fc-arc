@@ -1,6 +1,6 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, Copy, LogOut, RefreshCw, RotateCcw, Wallet } from 'lucide-react'
-import { useAccount, useBalance, useConfig, useConnections, useDisconnect, useReadContract, useSwitchChain } from 'wagmi'
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Check, Copy, LogOut, QrCode, RefreshCw, RotateCcw, Wallet, X } from 'lucide-react'
+import { useAccount, useBalance, useConfig, useConnect, useConnections, useDisconnect, useReadContract, useSwitchChain } from 'wagmi'
 import { ARC_CHAIN_ID, CARDS_ADDRESS, cardsAbi } from '@/lib/contract'
 import { TeamLogo } from '@/components/TeamLogo'
 import {
@@ -16,24 +16,29 @@ import {
 export const OPEN_WALLET_EVENT = 'tavern:open-wallet'
 export const openWallet = () => window.dispatchEvent(new Event(OPEN_WALLET_EVENT))
 
-const ConnectKitInner = lazy(async () => {
-  const { ConnectKitButton, ConnectKitProvider, useModal } = await import('connectkit')
-  function Inner({ openSignal }: { openSignal: number }) {
-    const { setOpen } = useModal()
-    useEffect(() => { if (openSignal > 0) setOpen(true) }, [openSignal, setOpen])
-    return (
-      <ConnectKitButton.Custom>
-        {({ isConnected, show, truncatedAddress, isConnecting }) => (
-          <button type="button" onClick={show} className={isConnected ? 'btn-ghost flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs' : 'btn-gold flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs'}>
-            <Wallet size={15} />
-            <span className={isConnected ? 'font-mono text-[12px] font-semibold' : ''}>{isConnected ? truncatedAddress : isConnecting ? 'Connecting...' : 'Connect Wallet'}</span>
-          </button>
-        )}
-      </ConnectKitButton.Custom>
-    )
+type Eip1193Window = Window & { ethereum?: unknown }
+
+function hasInjectedProvider() {
+  return typeof window !== 'undefined' && Boolean((window as Eip1193Window).ethereum)
+}
+
+function connectorLabel(connector: { id: string; name: string; type: string }) {
+  if (connector.type === 'walletConnect' || connector.id === 'walletConnect') return 'WalletConnect (QR / mobile app)'
+  if (connector.id === 'injected' || connector.name === 'Injected') return 'Browser Wallet (Injected)'
+  return connector.name
+}
+
+function friendlyConnectError(error: unknown, injected: boolean) {
+  const message = error instanceof Error ? error.message : String(error)
+  if (/provider.*not found|connector.*not found|no provider|not installed/i.test(message)) {
+    return injected
+      ? 'No browser wallet extension was detected. Install/unlock MetaMask, OKX Wallet or Rabby, refresh this page, or use WalletConnect below.'
+      : 'WalletConnect could not start. Check your connection and try again, or use a browser wallet extension.'
   }
-  return { default: ({ openSignal }: { openSignal: number }) => <ConnectKitProvider><Inner openSignal={openSignal} /></ConnectKitProvider> }
-})
+  if (/user rejected|user denied|rejected the request/i.test(message)) return 'Connection cancelled in your wallet.'
+  if (/chain|network/i.test(message)) return 'Could not switch to Arc Testnet (5042002). Switch networks in your wallet and try again.'
+  return message.slice(0, 220) || 'Could not connect. Try again.'
+}
 
 export function LazyConnectKit() {
   const { address, chainId, connector, isConnected, status } = useAccount()
@@ -45,8 +50,11 @@ export function LazyConnectKit() {
   const teamQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'teamOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled: Boolean(address && CARDS_ADDRESS) } })
   const pointsQ = useReadContract({ address: CARDS_ADDRESS, abi: cardsAbi, functionName: 'pointsOf', args: address ? [address] : undefined, chainId: ARC_CHAIN_ID, query: { enabled: Boolean(address && CARDS_ADDRESS), refetchInterval: 20_000 } })
   const team = teamQ.data?.[2] ? { name: teamQ.data[0], logoId: teamQ.data[1] } : undefined
-  const [load, setLoad] = useState(false)
-  const [openSignal, setOpenSignal] = useState(0)
+  const { connectAsync, connectors, isPending: connecting } = useConnect()
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerError, setPickerError] = useState('')
+  const [pendingConnector, setPendingConnector] = useState('')
+  const [injectedDetected, setInjectedDetected] = useState(hasInjectedProvider)
   const [menuOpen, setMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -85,11 +93,18 @@ export function LazyConnectKit() {
       // Also avoid stacking a picker on top of a live reconnect attempt.
       if ((statusRef.current === 'connecting' || statusRef.current === 'reconnecting')
         && !isWalletConnectionStale(statusRef.current, connectingSinceRef.current, Date.now())) return
-      setLoad(true)
-      setOpenSignal((n) => n + 1)
+      setPickerError('')
+      setInjectedDetected(hasInjectedProvider())
+      setPickerOpen(true)
     }
     window.addEventListener(OPEN_WALLET_EVENT, onOpen)
-    return () => window.removeEventListener(OPEN_WALLET_EVENT, onOpen)
+    const onAnnounce = () => setInjectedDetected(true)
+    window.addEventListener('eip6963:announceProvider', onAnnounce)
+    window.dispatchEvent(new Event('eip6963:requestProvider'))
+    return () => {
+      window.removeEventListener(OPEN_WALLET_EVENT, onOpen)
+      window.removeEventListener('eip6963:announceProvider', onAnnounce)
+    }
   }, [])
 
   useEffect(() => {
@@ -131,7 +146,7 @@ export function LazyConnectKit() {
       // wagmi persistence can rewrite its key asynchronously after setState;
       // purge once more so the stale session cannot resurrect on refresh.
       window.setTimeout(purgeWalletSessionStorage, 350)
-      setLoad(false)
+      setPickerOpen(false)
       setMenuOpen(false)
       setBusy(false)
       if (openPickerAfter) window.setTimeout(openWallet, 50)
@@ -229,10 +244,83 @@ export function LazyConnectKit() {
     )
   }
 
-  if (!load) return (
-    <button type="button" onClick={openWallet} className="btn-gold flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs">
-      <Wallet size={15} /><span>Connect Wallet</span>
-    </button>
+  async function connectWith(connector: (typeof connectors)[number]) {
+    const injected = connector.type !== 'walletConnect' && connector.id !== 'walletConnect'
+    setPickerError('')
+    setPendingConnector(connector.uid)
+    try {
+      await connectAsync({ connector, chainId: ARC_CHAIN_ID })
+      setPickerOpen(false)
+    } catch (error) {
+      setPickerError(friendlyConnectError(error, injected))
+    } finally {
+      setPendingConnector('')
+    }
+  }
+
+  const orderedConnectors = [...connectors].sort((a, b) => {
+    const rank = (c: typeof a) => (c.id === 'injected' ? 0 : c.type === 'walletConnect' || c.id === 'walletConnect' ? 2 : 1)
+    return rank(a) - rank(b)
+  })
+  const hasInjectedConnector = orderedConnectors.some((c) => c.type !== 'walletConnect' && c.id !== 'walletConnect')
+
+  return (
+    <>
+      <button type="button" onClick={openWallet} className="btn-gold flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs">
+        <Wallet size={15} /><span>Connect Wallet</span>
+      </button>
+      {pickerOpen && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Connect wallet" onClick={() => setPickerOpen(false)}>
+          <div className="w-full max-w-md rounded-2xl border border-gold/30 bg-[#171208] p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-extrabold text-gold-hi">Connect Wallet</h2>
+                <p className="mt-1 text-sm leading-relaxed text-cream/75">Arc Testnet only (chain 5042002). Pick your browser wallet extension, or WalletConnect for a mobile app.</p>
+              </div>
+              <button type="button" aria-label="Close wallet picker" className="rounded-lg p-2 text-cream/70 hover:bg-white/10 hover:text-cream" onClick={() => setPickerOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-2">
+              {orderedConnectors.map((connector) => {
+                const isWalletConnect = connector.type === 'walletConnect' || connector.id === 'walletConnect'
+                const pending = connecting && pendingConnector === connector.uid
+                return (
+                  <button
+                    key={connector.uid}
+                    type="button"
+                    disabled={connecting}
+                    onClick={() => void connectWith(connector)}
+                    className="flex min-h-[56px] items-center gap-3 rounded-xl border border-gold/25 bg-white/5 px-4 text-left hover:bg-white/10 disabled:opacity-60"
+                  >
+                    {isWalletConnect ? <QrCode size={20} className="shrink-0 text-gold-hi" /> : <Wallet size={20} className="shrink-0 text-gold-hi" />}
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-cream">{pending ? 'Connecting…' : connectorLabel(connector)}</span>
+                      <span className="block text-xs leading-relaxed text-cream/65">
+                        {isWalletConnect
+                          ? 'Scan a QR code with MetaMask, OKX or another mobile wallet.'
+                          : injectedDetected
+                            ? 'Extension detected in this browser — approve the connection in your wallet.'
+                            : 'MetaMask, OKX Wallet, Rabby or another EVM extension in this browser.'}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            {!injectedDetected && (
+              <p className="mt-3 flex gap-2 rounded-lg border border-amber-300/25 bg-amber-950/40 p-3 text-xs leading-relaxed text-amber-100">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                No browser wallet extension detected yet. If you just installed or unlocked one, refresh this page — or use WalletConnect above.
+              </p>
+            )}
+            {!hasInjectedConnector && (
+              <p role="alert" className="mt-3 text-xs leading-relaxed text-ember">Browser-wallet connector is unavailable in this build. Use WalletConnect, or refresh and try again.</p>
+            )}
+            {pickerError && <p role="alert" className="mt-3 rounded-lg border border-red-300/25 bg-red-950/40 p-3 text-xs leading-relaxed text-red-100">{pickerError}</p>}
+          </div>
+        </div>
+      )}
+    </>
   )
-  return <Suspense fallback={null}><ConnectKitInner openSignal={openSignal} /></Suspense>
 }

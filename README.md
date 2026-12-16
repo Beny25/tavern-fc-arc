@@ -119,8 +119,11 @@ Arc Studio prototype that was then audited and reworked.
 
 ## Wallet
 
-Injected browser wallets and WalletConnect (Reown) picker for mobile
-(OKX / MetaMask app). The app only uses Arc Testnet; if your wallet is on
+Connect Wallet opens a picker with **Browser Wallet (Injected)** first
+(MetaMask / OKX Wallet / Rabby extension in this browser) and
+**WalletConnect (QR / mobile app)** for phones. If no extension is
+detected, the picker says so and points to WalletConnect instead of
+hiding the option. The app only uses Arc Testnet; if your wallet is on
 another network it asks you to switch. Gas is testnet USDC from the Arc faucet.
 
 ## Development

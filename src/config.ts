@@ -1,7 +1,9 @@
 /**
  * wagmi configuration — Arc Testnet only (chain 5042002), never mainnet.
  * Connectors: injected browser wallet + WalletConnect (Reown) so mobile
- * users in Chrome can pick OKX / MetaMask app from the ConnectKit picker.
+ * users in Chrome can pick OKX / MetaMask app from the wallet picker.
+ * The picker lists wagmi connectors directly (Browser Wallet first) — no
+ * lazy third-party modal that can hide the injected option.
  * WalletConnect uses the public Reown project id below by default (same
  * public id as GenLayer Tavern FC); VITE_WALLETCONNECT_PROJECT_ID overrides
  * it. The site's domain must be in that Reown project's allowed domains.

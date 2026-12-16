@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, Check, Copy, LogOut, QrCode, RefreshCw, RotateCcw, Wallet, X } from 'lucide-react'
 import { useAccount, useBalance, useConfig, useConnect, useConnections, useDisconnect, useReadContract, useSwitchChain } from 'wagmi'
 import { ARC_CHAIN_ID, CARDS_ADDRESS, cardsAbi } from '@/lib/contract'
@@ -281,9 +282,13 @@ export function LazyConnectKit() {
       <button type="button" onClick={openWallet} className="btn-gold flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-xs">
         <Wallet size={15} /><span>Connect Wallet</span>
       </button>
-      {pickerOpen && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Connect wallet" onClick={() => setPickerOpen(false)}>
-          <div className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col rounded-2xl border border-gold/30 bg-[#171208] p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+      {/* Portal to <body>: the sticky header uses backdrop-blur, which makes
+          it the containing block for fixed descendants — without the portal
+          this "fixed inset-0" overlay is trapped in the header box and the
+          modal clips off the top of the screen. */}
+      {pickerOpen && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Connect wallet" onClick={() => setPickerOpen(false)}>
+          <div className="my-auto flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-gold/30 bg-[#171208] p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex shrink-0 items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-gold-hi">Connect Wallet</h2>
@@ -293,7 +298,7 @@ export function LazyConnectKit() {
                 <X size={18} />
               </button>
             </div>
-            <div className="mt-4 grid min-h-0 gap-2 overflow-y-auto overscroll-contain pr-1">
+            <div className="mt-4 grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain pr-1">
               {orderedConnectors.map((connector) => {
                 const isWalletConnect = connector.type === 'walletConnect' || connector.id === 'walletConnect'
                 const pending = connecting && pendingConnector === connector.uid
@@ -331,7 +336,8 @@ export function LazyConnectKit() {
             )}
             {pickerError && <p role="alert" className="mt-3 shrink-0 rounded-lg border border-red-300/25 bg-red-950/40 p-3 text-xs leading-relaxed text-red-100">{pickerError}</p>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

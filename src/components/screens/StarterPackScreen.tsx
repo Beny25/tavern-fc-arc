@@ -143,7 +143,17 @@ export function StarterPackScreen() {
             ) : (
               <p className="text-sm font-bold text-ember">Demo mode: these cards are saved on this device only and are not onchain.</p>
             )}
-            {error && <ErrorNote>{error}</ErrorNote>}
+            {error && (
+              <ErrorNote>
+                {error}
+                {error.includes('faucet') && (
+                  <> <a className="font-bold underline" href="https://faucet.circle.com" target="_blank" rel="noopener noreferrer">Open Circle faucet</a></>
+                )}
+                {error.includes('rpc.testnet.arc.io') && (
+                  <> <button type="button" className="font-bold underline" onClick={() => void navigator.clipboard?.writeText('https://rpc.testnet.arc.io')}>Copy working RPC URL</button></>
+                )}
+              </ErrorNote>
+            )}
             {hash && phase === 'confirming' && (
               <a className="inline-flex items-center gap-1 text-sm text-gold-hi hover:underline" href={txUrl(hash)} target="_blank" rel="noopener noreferrer">
                 Transaction submitted <ExternalLink size={13} />

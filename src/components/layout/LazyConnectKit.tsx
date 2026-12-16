@@ -108,6 +108,18 @@ export function LazyConnectKit() {
   }, [])
 
   useEffect(() => {
+    if (!pickerOpen) return
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setPickerOpen(false) }
+    document.addEventListener('keydown', escape)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', escape)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [pickerOpen])
+
+  useEffect(() => {
     if (!menuOpen) return
     const close = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setMenuOpen(false)
@@ -270,9 +282,9 @@ export function LazyConnectKit() {
         <Wallet size={15} /><span>Connect Wallet</span>
       </button>
       {pickerOpen && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Connect wallet" onClick={() => setPickerOpen(false)}>
-          <div className="w-full max-w-md rounded-2xl border border-gold/30 bg-[#171208] p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Connect wallet" onClick={() => setPickerOpen(false)}>
+          <div className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col rounded-2xl border border-gold/30 bg-[#171208] p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex shrink-0 items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-gold-hi">Connect Wallet</h2>
                 <p className="mt-1 text-sm leading-relaxed text-cream/75">Arc Testnet only (chain 5042002). Pick your browser wallet extension, or WalletConnect for a mobile app.</p>
@@ -281,7 +293,7 @@ export function LazyConnectKit() {
                 <X size={18} />
               </button>
             </div>
-            <div className="mt-4 grid gap-2">
+            <div className="mt-4 grid min-h-0 gap-2 overflow-y-auto overscroll-contain pr-1">
               {orderedConnectors.map((connector) => {
                 const isWalletConnect = connector.type === 'walletConnect' || connector.id === 'walletConnect'
                 const pending = connecting && pendingConnector === connector.uid
@@ -309,15 +321,15 @@ export function LazyConnectKit() {
               })}
             </div>
             {!injectedDetected && (
-              <p className="mt-3 flex gap-2 rounded-lg border border-amber-300/25 bg-amber-950/40 p-3 text-xs leading-relaxed text-amber-100">
+              <p className="mt-3 flex shrink-0 gap-2 rounded-lg border border-amber-300/25 bg-amber-950/40 p-3 text-xs leading-relaxed text-amber-100">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 No browser wallet extension detected yet. If you just installed or unlocked one, refresh this page — or use WalletConnect above.
               </p>
             )}
             {!hasInjectedConnector && (
-              <p role="alert" className="mt-3 text-xs leading-relaxed text-ember">Browser-wallet connector is unavailable in this build. Use WalletConnect, or refresh and try again.</p>
+              <p role="alert" className="mt-3 shrink-0 text-xs leading-relaxed text-ember">Browser-wallet connector is unavailable in this build. Use WalletConnect, or refresh and try again.</p>
             )}
-            {pickerError && <p role="alert" className="mt-3 rounded-lg border border-red-300/25 bg-red-950/40 p-3 text-xs leading-relaxed text-red-100">{pickerError}</p>}
+            {pickerError && <p role="alert" className="mt-3 shrink-0 rounded-lg border border-red-300/25 bg-red-950/40 p-3 text-xs leading-relaxed text-red-100">{pickerError}</p>}
           </div>
         </div>
       )}
